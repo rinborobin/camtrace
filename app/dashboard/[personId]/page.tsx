@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useState } from "react";
 import { useParams } from "next/navigation";
-import { AlertTriangle, Bell, Lock, ShieldCheck, ShieldOff } from "lucide-react";
+import { AlertTriangle, Bell, Lock, ShieldCheck, ShieldOff, Users } from "lucide-react";
 import { fetchAlerts, fetchFootprint } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -12,25 +12,25 @@ import { ListGroup, ListRow } from "@/components/mobile/ListGroup";
 import { ScreenSkeleton } from "@/components/mobile/Skeleton";
 import { StatusChip } from "@/components/mobile/StatusChip";
 import { CitizenTabBar } from "@/components/shell/CitizenTabBar";
+import { useSession } from "@/components/shell/use-session";
+import { viewingAs } from "@/lib/ui/guardian";
 import { IdPass } from "@/components/citizen/IdPass";
 import { FootprintSections } from "@/components/dashboard/FootprintSections";
 import { AlertDetailModal } from "@/components/alerts/AlertDetailModal";
 import { inferAlertMinistries } from "@/components/alerts/AlertDetailFlow";
 import { reloginSavedCitizen, retryAfterRelogin } from "@/lib/ui/relogin";
+import { firstName } from "@/lib/ui/names";
 import { deriveSignal } from "@/lib/ui/signal";
 import { useDemoRefresh } from "@/lib/ui/use-demo-refresh";
 import { useLoad } from "@/lib/ui/use-load";
-
-function firstName(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/);
-  return parts[parts.length - 1] ?? fullName;
-}
 
 function HomeContent() {
   const params = useParams<{ personId: string }>();
   const personId = decodeURIComponent(params?.personId ?? "");
   const { lang, strings } = useLanguage();
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
+  const { session } = useSession(personId);
+  const { signedInPersonId, isGuardianView } = viewingAs(session, personId);
 
   const loader = useCallback(
     () =>
@@ -56,7 +56,21 @@ function HomeContent() {
   return (
     <>
       <main className="space-y-6 pb-28">
-        <AppBar large title={`${strings.hello} ${name}`} />
+        {isGuardianView && signedInPersonId ? (
+          <>
+            <AppBar
+              title={lang === "km" ? footprint.person.full_name_kh : footprint.person.full_name}
+              back={`/family/${encodeURIComponent(signedInPersonId)}`}
+              backLabel={strings.tabFamily}
+            />
+            <p className="mx-4 flex items-center gap-2 rounded-group bg-royal-50 px-4 py-3 text-secondary font-semibold text-royal">
+              <Users aria-hidden className="h-5 w-5 shrink-0" />
+              {strings.viewingAsGuardian} {lang === "km" ? footprint.person.full_name_kh : footprint.person.full_name}
+            </p>
+          </>
+        ) : (
+          <AppBar large title={`${strings.hello} ${name}`} />
+        )}
 
         <IdPass
           nameEn={footprint.person.full_name}
@@ -121,7 +135,7 @@ function HomeContent() {
         onResponded={() => reload()}
       />
 
-      <CitizenTabBar openAlertCount={openAlerts.length} />
+      <CitizenTabBar openAlertCount={isGuardianView ? 0 : openAlerts.length} />
     </>
   );
 }

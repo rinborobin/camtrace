@@ -1,144 +1,123 @@
-# CamTrace Backend Implementation Plan
+# CamTrace Backend (MVP) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the CamTrace backend (data layer, risk rules, alerts, disputes, bank signal and demo endpoints) as Next.js API routes, in milestones that each end at a checkpoint the team can verify.
+**Goal:** A working CamTrace MVP backend, demoed live from one laptop, on the real CamDX sandbox, built in milestones that each end at a checkpoint, while two teammates build the frontend in parallel against a fixed API contract. Code freeze: **11:30 AM, 13 Dec 2026**.
 
-**Architecture:** One `DataSource` interface with two implementations, seeded mock data (`USE_MOCK=true`) and the CamDX sandbox (`USE_MOCK=false`), selected in `lib/source.ts`. `lib/footprint.ts` joins all sections for one person; `lib/rules.ts` is pure functions over a footprint; `lib/store.ts` is an in-memory store (alerts, disputes, simulated checks, enrolled people) kept on `globalThis`. API routes are thin wrappers that call `lib/`.
+**Architecture:** Next.js API routes, run with `npm run build && npm start` on the demo laptop (no deployment: judges watch the demo, they don't test it). Citizen data comes live from the CamDX sandbox through one `DataSource` interface (a mock implementation stays for tests and the three demo stories). CamTrace's own data (enrollments, alerts, disputes, simulated checks, signal-check audit) lives in a local SQLite file (`data/camtrace.db`) via Node's built-in `node:sqlite`, behind a `Store` interface; tests use `:memory:`. A signed cookie session (mock CamDigiKey login) controls who sees what; banks call the signal API with an API key.
 
-**Tech Stack:** Next.js (App Router, latest from `create-next-app`), TypeScript (strict), Vitest, Node 20+ (dev machine has Node 26).
+**Tech Stack:** Next.js (App Router) + TypeScript strict, Vitest, SQLite via built-in `node:sqlite` (Node ≥ 22.13 on every laptop), `jose` for the session cookie, Telegram Bot API (plain `fetch`).
 
-**Spec:** `CamTrace.md` (§6–§8, §10, §12) and `README.md` (Backend API, Risk rules, MVP scope). Read both before starting.
+**Spec:** `CamTrace.md` (§6–§8, §10, §12) and `README.md`. Read both before starting.
 
 ## Global Constraints
 
-- The CamDX token is read only on the server (`process.env.CAMDX_TOKEN`); never use a `NEXT_PUBLIC_` variable for it; never call CamDX from client code.
-- All CamDX requests send `Authorization: Bearer ${CAMDX_TOKEN}`; lists page with `limit=100` and `offset`.
-- `USE_MOCK=true` must work with no `CAMDX_BASE_URL` / `CAMDX_TOKEN` set.
-- Never store record contents from CamDX. The store may hold only: alerts (rule, level, title, detail, record ref), disputes, simulated checks, enrolled person IDs, settings.
-- The bank signal returns only `{ status: "CLEAR" | "DISPUTED" | "LOST", since? }`: no name, no person ID.
-- Route handlers return JSON via `Response.json(...)`; errors are `{ error: string }` with status 400 / 404 / 409 / 502.
-- Dynamic route params are a Promise: `{ params }: { params: Promise<{ personId: string }> }`.
-- Import alias `@/*` maps to the repo root.
-- Commit messages use Conventional Commits and end with the attribution line from the session.
+- The CamDX token is server-only (`process.env.CAMDX_TOKEN`); never `NEXT_PUBLIC_`; never call CamDX from client code.
+- CamDX requests send `Authorization: Bearer ${CAMDX_TOKEN}`; lists page with `limit=100` and `offset`.
+- Never store CamDX record contents. The database holds only: enrollments, alerts (rule, level, title, detail, record ref), disputes, simulated checks (our own data), signal-check audit (ID number stored as SHA-256 hash), settings.
+- The bank signal returns only `{ status: "CLEAR" | "DISPUTED" | "LOST", since? }`.
+- **The API contract in `docs/api.md` is frozen once published in V0.** Shapes may gain fields, never lose or rename them. Any change is announced to the frontend team in the same PR.
+- Route handlers return `Response.json(...)`; errors are `{ error: string }` with 400 / 401 / 403 / 404 / 409 / 502.
+- Dynamic params are a Promise: `{ params }: { params: Promise<{ personId: string }> }`.
+- Import alias `@/*` → repo root. Commits: Conventional Commits with the session's attribution line.
+- Secrets live only in `.env.local`, never in chat, commits or logs. `data/` (the SQLite file) is git-ignored.
+- No new runtime dependencies beyond `jose`; the database driver is Node's built-in `node:sqlite`.
 
 ## Milestones and checkpoints
 
-Each milestone is one branch and one PR into `main`. A milestone is done only when its checkpoint passes; then the PR is reviewed and merged.
-
-| Milestone | Branch | Tasks | Checkpoint (all must pass) |
+| # | When (target) | Delivers | Checkpoint (all must pass) |
 |---|---|---|---|
-| **M0 Scaffold** | `feat/scaffold` | 1 | `npm run build`, `npm run lint`, `npm test` pass; `npm run dev` serves the default page |
-| **M1 Data layer** | `feat/data-layer` | 2–3 | Seed and CamDX client tests pass; `getDataSource()` picks mock/real from `USE_MOCK` |
-| **M2 Footprint API** ⭐ unblocks frontend | `feat/footprint-api` | 4 | `curl localhost:3000/api/footprint/p-dara` returns the full footprint; `/api/demo-people` and `/api/people/p-rithy/household` work. **Merge immediately and tell Frontend 1** |
-| **M3 Alerts** | `feat/alerts` | 5–6 | `/api/people/p-dara/alerts` → 2 high alerts; `p-srey` → new business + ghost company; `p-sokha` → none; calling it twice creates no duplicates |
-| **M4 Report loop** ⭐ demo-complete | `feat/report-loop` | 7–10 | `tests/demo-paths.test.ts` passes: the full Sokha, Dara and Grandma Srey demo paths run end to end through the route handlers. Manual curl walk-through in Task 10 also passes |
-| **M5 Extras** (nice to have) | `feat/extras` | 11–12 | `/api/nbc/summary` returns disputes by institution; the 4 extra rules pass their tests |
-| **M6 Real sandbox** | `feat/sandbox` | 13 | `npm run sandbox:smoke -- <personId>` prints every section with no errors; QA has filled in the field-name notes; app runs with `USE_MOCK=false` |
+| **V0 Contract + stubs** ⭐ | 23:00 → 00:15 | App scaffold, shared types, `docs/api.md`, **every route live returning fixture data**, pushed to `main` | `npm run build`/`lint`/`test` pass; every route in `docs/api.md` answers with its documented shape; **frontend team pulls `main` and starts** |
+| **V1 Real footprint** | 00:15 → 01:30 | CamDX client against the real sandbox, sandbox smoke script, mock login + session, real `/api/footprint` and household | `npm run sandbox:smoke -- <id>` exits 0; logged in as a sandbox person, `/api/footprint/<id>` shows real records; another person's footprint → 403 |
+| **V2 Alerts in the database** | 01:30 → 03:00 | SQLite schema + store, 4 MVP rules, real `/api/people/:id/alerts` | Dara → 2 high alerts, Srey → 2, Sokha → 0; refreshing twice creates no duplicates; alerts survive a server restart |
+| **V3 Report + bank** ⭐ demo-complete | 03:00 → 04:30 | "This was not me" → dispute, case status, signal API with API key + audit, simulate check, reset | `tests/demo-paths.test.ts` passes; curl walk-through in Task 9 passes on localhost |
+| *Sleep* | 04:30 → 08:00 | | |
+| **V4 Extras** | 08:00 → 09:15 | NBC summary, Telegram alert on new high alerts | NBC summary lists Wallet X first; a simulated check buzzes the demo phone on Telegram |
+| **V5 Hardening + freeze** | 09:15 → 11:30 | Demo paths on the demo laptop, offline check, backup video, README update, freeze `main` | All 3 demo paths pass on the demo laptop twice in a row (and offline for mock people); `main` tagged `demo-freeze` |
 
-Suggested timing (README timeline): M0–M2 Day 1 evening, M3 Day 1 night, M4 Day 2 morning, M5–M6 if time. M6 can run in parallel with M3–M4 if QA has the sandbox token.
+If the schedule slips, cut in this order: Telegram → NBC summary → scheduled refresh. Never cut V3.
+
+## What you (the human) do, in parallel
+
+- **Before V1:** put `CAMDX_BASE_URL` and `CAMDX_TOKEN` in `.env.local`; tell me 3–4 sandbox person IDs (ideally one with a lost document, one owning an organization, one with a household link).
+- **Teammates:** check `node --version` is 22.13 or later (needed for `node:sqlite`).
+- **Before V4 (optional):** create a Telegram bot with @BotFather; put `TELEGRAM_BOT_TOKEN` and your `TELEGRAM_DEMO_CHAT_ID` in `.env.local`.
 
 ## Review Focus
 
-1. **Vercel runs several serverless instances, so in-memory state is not shared.** An alert or dispute created by one request may be missing in the next. Expected: the live demo is stable. Mitigation (Task 10 checkpoint): rehearse and run the demo on `npm run build && npm start` (one process) or a single-instance host; only add a Supabase store if the team must demo from Vercel.
-2. **Verifications with no face check** (`face_moi_score` / `liveness_score` null, e.g. data-only checks). Expected: no "failed face match" alert from a null score. Test in Task 5.
-3. **Unknown ID number at the bank screen.** Expected: `CLEAR`, never a 404 or any hint whether the person exists. Test in Task 8.
-4. **Responding to the same alert twice, or to an unknown alert.** Expected: second response → 409; unknown → 404; no second dispute. Test in Task 7.
-5. **CamDX down or returning an unexpected list shape.** Expected: footprint returns 502 `{ error }`, not a crash; list parser accepts a bare array, `{ data: [] }` or `{ items: [] }`. Tests in Task 3 and Task 4.
+1. **A citizen reading someone else's data.** Expected: 403 on footprint/alerts/household for any person who is not the session's person or a household member with `authority_status: "ACTIVE"`. Test in Task 5.
+2. **Unknown ID number at the bank.** Expected: `CLEAR`, never 404, no hint whether the person exists; missing/invalid API key → 401. Test in Task 8.
+3. **Verifications with null face/liveness scores.** Expected: no "failed face match" alert. Test in Task 6.
+4. **Responding twice to one alert, or to an unknown alert.** Expected: 409 / 404; never a second dispute. Test in Task 7.
+5. **CamDX down or returning an unexpected list shape.** Expected: 502 `{ error }`, not a crash; parser accepts a bare array, `{ data: [] }` or `{ items: [] }`. Tests in Task 4.
 
 ---
 
 ## File structure
 
 ```
+docs/api.md                  # frozen API contract for the frontend
 lib/
-  clock.ts          # now() with a test override
-  types.ts          # CamDX record types, Footprint, Alert, Dispute, Signal
-  source.ts         # DataSource interface + getDataSource()
-  camdx.ts          # CamDX fetch client + CamdxSource
-  mock/seed.ts      # createSeed(now): the 3 demo people + orgs
-  mock/source.ts    # MockSource implements DataSource
-  demo-people.ts    # DEMO_PEOPLE list for the login screen
-  footprint.ts      # buildFootprint(personId)
-  rules.ts          # runRules(footprint, now)
-  store.ts          # getStore(): in-memory store on globalThis
-  alerts.ts         # refreshAlerts(personId)
-  disputes.ts       # routeDispute(), respondToAlert()
-  signal.ts         # getSignal(idNumber)
-  nbc.ts            # nbcSummary() (M5)
-  http.ts           # json error helpers
-app/api/
-  demo-people/route.ts
-  footprint/[personId]/route.ts
-  people/[personId]/alerts/route.ts
-  people/[personId]/household/route.ts
-  alerts/[alertId]/respond/route.ts
-  disputes/[caseId]/route.ts
-  signal/[idNumber]/route.ts
-  simulate/check/route.ts
-  simulate/reset/route.ts
-  nbc/summary/route.ts
+  types.ts                   # record types + API response types (shared with frontend)
+  clock.ts                   # now() with test override
+  fixtures.ts                # V0 stub responses (deleted route by route as real code lands)
+  source.ts                  # DataSource interface + getDataSource()
+  camdx.ts                   # CamDX client + CamdxSource
+  mock/seed.ts, mock/source.ts
+  session.ts                 # signed cookie session, requireCitizenAccess()
+  demo-people.ts             # login picker list (sandbox IDs + mock demo people)
+  footprint.ts               # buildFootprint()
+  rules.ts                   # runRules()
+  store/types.ts             # Store interface
+  store/sqlite.ts            # SqliteStore (node:sqlite)
+  store/index.ts             # getStore(): file from DATABASE_PATH (default data/camtrace.db); tests use :memory:
+  alerts.ts                  # refreshAlerts()
+  disputes.ts                # routeDispute(), respondToAlert()
+  signal.ts                  # getSignal()
+  nbc.ts                     # nbcSummary()
+  telegram.ts                # notify()
+  http.ts                    # jsonError(), withErrors()
+db/schema.sql                # applied automatically when the store opens
 scripts/sandbox-smoke.ts
-tests/  (mirrors lib/ and app/api/; plus demo-paths.test.ts)
+app/api/
+  auth/login, auth/logout, auth/me
+  demo-people
+  footprint/[personId]
+  people/[personId]/alerts, people/[personId]/household
+  alerts/[alertId]/respond
+  disputes/[caseId]
+  signal/[idNumber]
+  simulate/check, simulate/reset
+  nbc/summary
+tests/                       # mirrors lib/ and app/api/, plus demo-paths.test.ts
 ```
 
 ---
 
-## M0 Scaffold
+## V0 Contract + stubs
 
-### Task 1: Next.js app, Vitest and clock
+### Task 1: Scaffold, Vitest, clock
 
-**Files:**
-- Create: Next.js scaffold files, `vitest.config.ts`, `lib/clock.ts`, `tests/lib/clock.test.ts`
-- Modify: `package.json` (scripts), `README.md` (scaffold note), `.gitignore`
+**Files:** Next.js scaffold, `vitest.config.ts`, `lib/clock.ts`, `tests/lib/clock.test.ts`; modify `package.json`, `.gitignore`, `README.md`.
 
-**Interfaces:**
-- Produces: `now(): Date`, `setClock(fn: (() => Date) | null): void` in `lib/clock.ts`; `npm test` runs Vitest.
+**Interfaces:** Produces `now(): Date`, `setClock(fn: (() => Date) | null): void`; `npm test` runs Vitest.
 
-- [ ] **Step 1: Create branch** `git checkout -b feat/scaffold` from `main` (merge the `docs/readme` PR first, or branch from `docs/readme`).
+- [ ] **Step 1:** On branch `feat/scaffold` (from `docs/readme`), scaffold into a temp folder (create-next-app refuses a folder containing `README.md`):
+  `npx create-next-app@latest .scaffold --typescript --tailwind --eslint --app --no-src-dir --use-npm --import-alias "@/*" --yes`
+  Copy everything except `README.md` and `.git` into the root, delete `.scaffold/`, `npm install`. Expected: `npm run build` passes.
+- [ ] **Step 2:** `npm i -D vitest`; `vitest.config.ts` (node env, `tests/**/*.test.ts`, alias `@` → root); scripts `test: vitest run`, `test:watch: vitest`.
+- [ ] **Step 3: Failing test** `tests/lib/clock.test.ts`: with `setClock(() => new Date("2026-12-13T09:00:00Z"))`, `now().toISOString() === "2026-12-13T09:00:00.000Z"`; after `setClock(null)`, `now()` is within 1 s of `Date.now()`. Run → FAIL.
+- [ ] **Step 4:** Implement `lib/clock.ts`. Run → PASS.
+- [ ] **Step 5:** `.gitignore`: `.env*`, `!.env.example`, `.superpowers/`, `data/`. README: replace the scaffold paragraph with "Already scaffolded: just `npm install`."
+- [ ] **Step 6:** `npm run build && npm run lint && npm test` pass. Commit `feat: scaffold Next.js app with Vitest`.
 
-- [ ] **Step 2: Scaffold into a temp folder** (create-next-app refuses a folder containing `README.md` / `CamTrace.md`):
+### Task 2: Types, contract doc, fixture-backed routes
 
-```bash
-npx create-next-app@latest .scaffold --typescript --tailwind --eslint --app --no-src-dir --use-npm --import-alias "@/*" --yes
-```
-Then copy everything from `.scaffold/` into the repo root **except** `README.md` and `.git`, delete `.scaffold/`, run `npm install`.
-Expected: `npm run build` succeeds.
+**Files:** `lib/types.ts`, `lib/fixtures.ts`, `lib/http.ts`, `docs/api.md`, every `app/api/**/route.ts` listed above, `tests/api/contract.test.ts`.
 
-- [ ] **Step 3: Add Vitest** — `npm i -D vitest`; `vitest.config.ts` with `test.environment = "node"`, `test.include = ["tests/**/*.test.ts"]`, `resolve.alias = { "@": <repo root> }`; scripts `"test": "vitest run"`, `"test:watch": "vitest"`.
+**Interfaces:** Produces everything below. Later tasks replace a route's body; its response type never changes.
 
-- [ ] **Step 4: Write failing test** `tests/lib/clock.test.ts`:
-
-```ts
-it("returns the override while set, real time after reset", () => {
-  setClock(() => new Date("2026-12-13T09:00:00Z"));
-  expect(now().toISOString()).toBe("2026-12-13T09:00:00.000Z");
-  setClock(null);
-  expect(Math.abs(now().getTime() - Date.now())).toBeLessThan(1000);
-});
-```
-Run `npm test` → FAIL (module not found).
-
-- [ ] **Step 5: Implement `lib/clock.ts`**; run `npm test` → PASS.
-
-- [ ] **Step 6: Housekeeping** — ensure `.gitignore` has `.env*` with `!.env.example`; in `README.md` replace the "First-time scaffold" paragraph with "The app is scaffolded; just `npm install`."
-
-- [ ] **Step 7: Checkpoint M0** — `npm run build && npm run lint && npm test` all pass; `npm run dev` serves `localhost:3000`.
-
-- [ ] **Step 8: Commit and open PR** `feat: scaffold Next.js app with Vitest`.
-
----
-
-## M1 Data layer
-
-### Task 2: Types, seed data and MockSource
-
-**Files:**
-- Create: `lib/types.ts`, `lib/source.ts` (interface only for now), `lib/mock/seed.ts`, `lib/mock/source.ts`
-- Test: `tests/lib/mock-source.test.ts`
-
-**Interfaces:**
-- Produces in `lib/types.ts` (field names follow CamTrace.md §7.1; extra fields marked `?` are our guesses, reconciled in M6):
+Record types (CamTrace.md §7.1; `?` fields are guesses reconciled in V1):
 
 ```ts
 type ISO = string;
@@ -158,354 +137,201 @@ type PaymentStatus = { id: string; person_id: string; status: "PAID" | "PENDING"
 type ServiceApplication = { id: string; person_id: string; service_id: string; submitted_at: ISO; status: string };
 type HouseholdRelationship = { person_id: string; related_person_id: string; type: string; authority_status: string };
 ```
-- Produces in `lib/source.ts`:
+
+API types:
 
 ```ts
-interface DataSource {
-  getPerson(id: string): Promise<Person | null>;
-  getDocuments(personId: string): Promise<IdentityDocument[]>;
-  getVerifications(personId: string): Promise<Verification[]>;
-  getLostReports(personId: string): Promise<LostReport[]>;
-  getOrganizations(personId: string): Promise<Organization[]>;
-  getTaxRegistrations(organizationId: string): Promise<TaxRegistration[]>;
-  getVehicles(personId: string): Promise<Vehicle[]>;
-  getCoverages(personId: string): Promise<Coverage[]>;        // NSSF only
-  getPaymentStatuses(personId: string): Promise<PaymentStatus[]>;
-  getApplications(personId: string): Promise<ServiceApplication[]>;
-  getOrganization(id: string): Promise<Organization | null>;  // requester names
-  getHouseholdRelationships(personId: string): Promise<HouseholdRelationship[]>;
-}
-```
-- Produces: `createSeed(now: Date): Seed` and `class MockSource implements DataSource` (constructed with a `Seed`).
-
-Seed values (all dates relative to `now`):
-
-| ID | Data |
-|---|---|
-| `p-sokha` Sokha | doc `d-sokha-1` no. `010000001` VALID; 2 verifications by `org-angkor-bank` ("Angkor Demo Bank", kind `BANK`) 40 and 10 days ago, face 0.95, liveness 0.97, no incorrect fields; vehicle `2A-1234` REGISTERED |
-| `p-dara` Dara | doc `d-dara-1` no. `010000002` status LOST; lost report `lr-dara-1` 7 days ago, status `OPEN`; verification `v-dara-1` by `org-wallet-x` ("Wallet X", kind `EWALLET`) 1 day ago, face 0.42, liveness 0.55, `document_id: "d-dara-1"` |
-| `p-srey` Grandma Srey | doc `d-srey-1` no. `010000003` VALID; organization `org-golden-lotus` ("Golden Lotus Trading Co.", kind `COMPANY`, ACTIVE, registered 20 days ago, `owner_id: "p-srey"`); **no** tax registration |
-| `p-rithy` Rithy (Srey's grandson) | doc `d-rithy-1` no. `010000004` VALID; household relationship `{ person_id: "p-rithy", related_person_id: "p-srey", type: "GUARDIAN", authority_status: "ACTIVE" }` |
-
-- [ ] **Step 1: Write failing tests** (`tests/lib/mock-source.test.ts`, fixed `now = 2026-12-13T09:00:00Z`):
-  - `getPerson("p-dara")` → `full_name` defined; `getPerson("nope")` → `null`
-  - Dara: documents `[0].status === "LOST"`; lost report `reported_at` is exactly 7 days before `now`; verification `face_moi_score === 0.42`, `requester_id === "org-wallet-x"`
-  - Srey: one organization, registered 20 days before `now`, `getTaxRegistrations("org-golden-lotus")` → `[]`
-  - Sokha: 2 verifications, 1 vehicle
-  - Rithy: `getHouseholdRelationships("p-rithy")[0].related_person_id === "p-srey"`
-  - Unknown person: every list method → `[]`
-
-- [ ] **Step 2: Run** `npm test` → FAIL.
-- [ ] **Step 3: Implement** types, interface, `createSeed`, `MockSource`.
-- [ ] **Step 4: Run** `npm test` → PASS.
-- [ ] **Step 5: Commit** `feat: add record types and seeded mock data source`.
-
-### Task 3: CamDX client, CamdxSource and source selection
-
-**Files:**
-- Create: `lib/camdx.ts`, `tests/lib/camdx.test.ts`
-- Modify: `lib/source.ts` (add `getDataSource`)
-
-**Interfaces:**
-- Consumes: `DataSource`, record types (Task 2); `createSeed`, `MockSource`; `now()`.
-- Produces:
-  - `class CamdxError extends Error { status: number }`
-  - `camdxGet<T>(path: string, query?: Record<string, string>): Promise<T | null>` — `null` on 404, throws `CamdxError` on other non-2xx or network error.
-  - `camdxList<T>(path: string, query?: Record<string, string>): Promise<T[]>` — requests `limit=100&offset=0,100,…` until a page returns fewer than 100 items.
-  - `extractItems<T>(json: unknown): T[]` — accepts a bare array, `{ data: [] }` or `{ items: [] }`; anything else → `[]`.
-  - `class CamdxSource implements DataSource` using the paths in CamTrace.md §7.1 (coverages with `programme_code=NSSF`; tax with `organization_id=`).
-  - `getDataSource(): DataSource` in `lib/source.ts` — `USE_MOCK !== "false"` → a module-level `MockSource(createSeed(now()))`; else `CamdxSource`. Plus `resetMockSource(): void` (re-seeds with the current clock; used by tests and `/api/simulate/reset`).
-  - GET responses cached in memory for 30 s keyed by full URL.
-
-- [ ] **Step 1: Write failing tests** with `vi.stubGlobal("fetch", ...)` and env `CAMDX_BASE_URL=https://sandbox.test`, `CAMDX_TOKEN=camdx_test`:
-  - sends `Authorization: Bearer camdx_test` to `https://sandbox.test/moi/open-api/v1/people/p1`
-  - `camdxGet` returns `null` on 404; throws `CamdxError` with `status 500` on 500
-  - `camdxList` with 100 + 30 items makes 2 requests (`offset=0`, `offset=100`) and returns 130
-  - `extractItems([1])`, `extractItems({data:[1]})`, `extractItems({items:[1]})` → `[1]`; `extractItems({foo:1})` → `[]`
-  - `getDataSource()` returns a `MockSource` when `USE_MOCK` is unset and a `CamdxSource` when `USE_MOCK=false`
-- [ ] **Step 2: Run** `npm test` → FAIL.
-- [ ] **Step 3: Implement** `lib/camdx.ts` and `getDataSource` / `resetMockSource`. Clear the cache between tests via an exported `clearCamdxCache()`.
-- [ ] **Step 4: Run** `npm test` → PASS.
-- [ ] **Step 5: Checkpoint M1** — `npm test && npm run build` pass.
-- [ ] **Step 6: Commit and open PR** `feat: add CamDX client and data source selection`.
-
----
-
-## M2 Footprint API
-
-### Task 4: buildFootprint, footprint/demo-people/household routes
-
-**Files:**
-- Create: `lib/footprint.ts`, `lib/demo-people.ts`, `lib/http.ts`, `lib/store.ts` (minimal: enrolled people + simulated checks only; Task 6 extends it), `app/api/footprint/[personId]/route.ts`, `app/api/demo-people/route.ts`, `app/api/people/[personId]/household/route.ts`
-- Test: `tests/lib/footprint.test.ts`, `tests/api/footprint.test.ts`
-
-**Interfaces:**
-- Consumes: `getDataSource()`, `CamdxError`.
-- Produces:
-
-```ts
+type Session = { role: "citizen"; personId: string } | { role: "bank"; institution: string } | { role: "nbc" };
+type DemoPerson = { personId: string; name: string; nameKh: string; story: string };
 type CheckItem = Verification & { requesterName: string; requesterKind: string | null; simulated: boolean };
-type BusinessItem = Organization & { tax: TaxRegistration | null };   // first ACTIVE tax reg, else first, else null
+type BusinessItem = Organization & { tax: TaxRegistration | null };
 type Footprint = { person: Person; documents: IdentityDocument[]; checks: CheckItem[]; lostReports: LostReport[];
   businesses: BusinessItem[]; vehicles: Vehicle[]; employment: Coverage[]; payments: PaymentStatus[];
   applications: ServiceApplication[] };
-```
-  - `buildFootprint(personId: string): Promise<Footprint | null>` — `null` if person not found; fetches sections in parallel; merges `getStore().simulatedChecks(personId)` into `checks` (`simulated: true`); sorts checks newest first; requester name falls back to the `requester_id` if the org lookup returns null; calls `getStore().enroll(personId)`.
-  - `DEMO_PEOPLE: { personId: string; name: string; nameKh: string; story: string }[]` — Sokha, Dara, Grandma Srey, Rithy (QA replaces IDs with sandbox IDs in M6).
-  - Store (minimal): `getStore().enroll(id)`, `.enrolled(): string[]`, `.addSimulatedCheck(v: Verification)`, `.simulatedChecks(personId): Verification[]`, `.reset()`.
-  - `lib/http.ts`: `jsonError(status: number, message: string): Response`; `withCamdxErrors(fn: () => Promise<Response>): Promise<Response>` → maps `CamdxError` to 502.
-  - Routes:
-    - `GET /api/footprint/:personId` → 200 `Footprint` | 404 | 502
-    - `GET /api/demo-people` → 200 `DEMO_PEOPLE`
-    - `GET /api/people/:personId/household` → 200 `[{ personId, name, type, authorityStatus }]` (only `authority_status === "ACTIVE"`; name from `getPerson`)
-
-- [ ] **Step 1: Write failing tests:**
-  - `buildFootprint("p-dara")`: `checks[0].requesterName === "Wallet X"`, `checks[0].simulated === false`, `documents[0].status === "LOST"`
-  - `buildFootprint("p-srey")`: `businesses[0].tax === null`
-  - `buildFootprint("nope")` → `null`
-  - a simulated check added to the store for `p-sokha` appears first with `simulated: true`
-  - after `buildFootprint("p-dara")`, `getStore().enrolled()` contains `"p-dara"`
-  - route `GET /api/footprint/p-dara` → 200 with keys `person, documents, checks, lostReports, businesses, vehicles, employment, payments, applications`; `/api/footprint/nope` → 404
-  - route returns 502 `{ error }` when the data source throws `CamdxError` (stub `getDataSource` with `vi.spyOn`)
-  - `GET /api/people/p-rithy/household` → `[{ personId: "p-srey", type: "GUARDIAN", ... }]`
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Update the contract** — add `payments[]` to the footprint row and add the `demo-people` and `household` rows in `README.md` (Backend API) and `CamTrace.md` §12.5.
-- [ ] **Step 6: Checkpoint M2** — `npm run dev`, then:
-  - `curl localhost:3000/api/footprint/p-dara` → JSON with Wallet X check, face 0.42
-  - `curl localhost:3000/api/demo-people` → 4 people
-  - `curl localhost:3000/api/people/p-rithy/household` → Grandma Srey
-  - `npm test && npm run build && npm run lint` pass
-- [ ] **Step 7: Commit, open PR, merge, tell Frontend 1** `feat: add footprint, demo-people and household APIs`.
-
----
-
-## M3 Alerts
-
-### Task 5: MVP risk rules
-
-**Files:**
-- Create: `lib/rules.ts`, `tests/lib/rules.test.ts`
-
-**Interfaces:**
-- Consumes: `Footprint`.
-- Produces:
-
-```ts
 type RuleId = "used_after_lost" | "failed_face_match" | "new_business" | "ghost_company"
   | "mule_pattern" | "vehicle_transfer" | "unknown_application" | "nssf_failed";
 type Level = "high" | "medium" | "confirm" | "info";
 type RecordRef = { type: "verification" | "organization" | "vehicle" | "application" | "payment"; id: string };
 type RuleHit = { rule: RuleId; level: Level; title: string; detail: string; recordRef: RecordRef };
-function runRules(fp: Footprint, now: Date): RuleHit[];
-```
-
-Rules (MVP, thresholds from CamTrace.md §8) and exact titles:
-
-| Rule | Fires when | Level | Title |
-|---|---|---|---|
-| `used_after_lost` | a check's `checked_at` > `reported_at` of a lost report whose document is still `LOST`; if the check has `document_id`, only that document's report counts | high | `${requesterName} checked your reported-lost ID` |
-| `failed_face_match` | `face_moi_score < 0.6` or `liveness_score < 0.6` (null scores ignored) or `incorrect_fields.length > 0` | high | `${requesterName} checked your ID, face match low` |
-| `new_business` | business with `owner_id === person.id` and `company_registration_date` within 30 days of `now` | confirm | `You are listed as owner of ${legal_name}` |
-| `ghost_company` | business `status === "ACTIVE"` and (`tax === null` or `tax.status !== "ACTIVE"`) | medium | `${legal_name} has no tax registration` |
-
-`detail` is one plain sentence with the date and, for face rules, the scores (e.g. `"Checked on 12 Dec 2026. Face match 0.42, liveness 0.55."`). Every alert reads as a question in the UI ("Was this you?"), so titles state facts, not accusations.
-
-- [ ] **Step 1: Write failing tests** (build small footprints inline with a `fp()` helper; `now = 2026-12-13T09:00:00Z`):
-  - Dara-shaped footprint → exactly 2 hits: `used_after_lost` and `failed_face_match`, both `level "high"`, `recordRef { type: "verification", id: "v-dara-1" }`, title `"Wallet X checked your reported-lost ID"`
-  - check **before** the lost report → no `used_after_lost`
-  - lost report whose document is now `VALID` (found) → no `used_after_lost`
-  - check with `face_moi_score: null, liveness_score: null, incorrect_fields: []` → no `failed_face_match`
-  - `incorrect_fields: ["dob"]` with good scores → `failed_face_match`
-  - Srey-shaped footprint → `new_business` + `ghost_company`
-  - business registered 31 days ago → no `new_business`; ACTIVE business with ACTIVE tax → no `ghost_company`
-  - Sokha-shaped footprint → `[]`
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** one function per rule, combined in `runRules`. **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: add MVP risk rules`.
-
-### Task 6: Store, refreshAlerts and alerts route
-
-**Files:**
-- Modify: `lib/store.ts`
-- Create: `lib/alerts.ts`, `app/api/people/[personId]/alerts/route.ts`
-- Test: `tests/lib/alerts.test.ts`, `tests/api/alerts.test.ts`
-
-**Interfaces:**
-- Consumes: `buildFootprint`, `runRules`, `now()`.
-- Produces:
-
-```ts
-type Alert = RuleHit & { id: string; personId: string; key: string;   // key = `${rule}:${recordRef.type}:${recordRef.id}`
-  createdAt: ISO; response: "me" | "not_me" | null; caseId: string | null };
-```
-  - Store adds: `upsertAlerts(personId: string, hits: RuleHit[]): Alert[]` (creates only hits whose `key` is new for that person; returns all of the person's alerts, newest first), `listAlerts(personId)`, `getAlert(id)`, `setAlertResponse(id, response, caseId)`.
-  - `refreshAlerts(personId: string): Promise<Alert[] | null>` — `null` if person not found.
-  - `GET /api/people/:personId/alerts` → 200 `Alert[]` | 404 | 502. This is the "poll": the frontend calls it on page load and every 60 s.
-
-- [ ] **Step 1: Write failing tests:**
-  - `refreshAlerts("p-dara")` → 2 alerts, both `response: null`
-  - calling it twice → still 2 (dedupe by key)
-  - `refreshAlerts("p-srey")` → rules `new_business` and `ghost_company`; `p-sokha` → `[]`; `nope` → `null`
-  - route: `/api/people/p-dara/alerts` → 200, length 2; `/api/people/nope/alerts` → 404
-  - `beforeEach`: `getStore().reset()`, `resetMockSource()`, fixed clock
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Checkpoint M3** — `npm run dev`; `curl localhost:3000/api/people/p-dara/alerts` twice → same 2 high alerts; `p-srey` → 2 alerts; `p-sokha` → `[]`; `npm test && npm run build && npm run lint` pass.
-- [ ] **Step 6: Commit and open PR** `feat: add alert store and alerts API`.
-
----
-
-## M4 Report loop
-
-### Task 7: "This was not me" → dispute
-
-**Files:**
-- Create: `lib/disputes.ts`, `app/api/alerts/[alertId]/respond/route.ts`, `app/api/disputes/[caseId]/route.ts`
-- Modify: `lib/store.ts`
-- Test: `tests/lib/disputes.test.ts`, `tests/api/disputes.test.ts`
-
-**Interfaces:**
-- Consumes: store alerts, `getDataSource().getOrganization`, `now()`.
-- Produces:
-
-```ts
+type Alert = RuleHit & { id: string; personId: string; key: string; createdAt: ISO;
+  response: "me" | "not_me" | null; caseId: string | null };
 type Institution = "MOI" | "MOC" | "MPWT" | "MLVT" | "NBC";
 type DisputeStatus = "ROUTED" | "UNDER_REVIEW" | "RESOLVED";
-type Dispute = { caseId: string; personId: string; alertId: string; recordRef: RecordRef; reason: string | null;
-  routedTo: Institution[]; status: DisputeStatus; createdAt: ISO;
+type Dispute = { caseId: string; personId: string; alertId: string; recordRef: RecordRef; requesterName: string | null;
+  reason: string | null; routedTo: Institution[]; status: DisputeStatus; createdAt: ISO;
   history: { at: ISO; status: DisputeStatus | "RECEIVED"; note: string }[] };
+type Signal = { status: "CLEAR" | "DISPUTED" | "LOST"; since?: ISO };
+type HouseholdMember = { personId: string; name: string; type: string; authorityStatus: string };
+type NbcRow = { institution: string; checks: number; disputes: number; disputeRate: number };
 ```
-  - `routeDispute(ref: RecordRef, requesterKind: string | null): Institution[]` — verification → `["MOI"]`, plus `"NBC"` when requester kind is `BANK`, `EWALLET` or `MFI`; organization → `["MOC"]`; vehicle → `["MPWT"]`; application → `["MOI"]`; payment → `["MLVT"]`.
-  - `respondToAlert(alertId: string, response: "me" | "not_me", reason?: string): Promise<{ caseId: string | null }>` — throws `NotFoundError` / `ConflictError` (exported from `lib/disputes.ts`).
-  - Case ID format: `CT-` + 6 uppercase alphanumerics.
-  - New dispute history: `[{status:"RECEIVED", note:"Report received"}, {status:"ROUTED", note:"Sent to MOI, NBC"}]` (note lists `routedTo`).
-  - Store adds: `createDispute(d: Dispute)`, `getDispute(caseId)`, `disputesForPerson(personId)`, `allDisputes()`.
-  - Routes: `POST /api/alerts/:alertId/respond` body `{ response, reason? }` → 200 `{ caseId }` | 400 bad body | 404 | 409 already answered. `GET /api/disputes/:caseId` → 200 `{ caseId, routedTo, status, history }` | 404.
 
-- [ ] **Step 1: Write failing tests:**
-  - `routeDispute({type:"verification",id:"x"}, "EWALLET")` → `["MOI","NBC"]`; organization → `["MOC"]`
-  - Dara "not me" on the Wallet X alert → `caseId` matches `/^CT-[A-Z0-9]{6}$/`; dispute `routedTo ["MOI","NBC"]`; alert `response "not_me"`
-  - "me" → `{ caseId: null }`, alert `response "me"`, no dispute created
-  - second response to the same alert → 409; unknown alert → 404; body `{ response: "maybe" }` → 400
-  - `GET /api/disputes/<caseId>` → history length 2, `status "ROUTED"`; unknown → 404
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: add alert responses and dispute cases`.
+Routes (all documented in `docs/api.md` with method, auth, request body, response type, an example response and error codes):
 
-### Task 8: Bank signal
+| Method | Route | Auth | Response |
+|---|---|---|---|
+| POST | `/api/auth/login` | none | body `{ role: "citizen", personId } \| { role: "bank" } \| { role: "nbc" }` → `Session` + sets cookie |
+| POST | `/api/auth/logout` | any | `{ ok: true }` |
+| GET | `/api/auth/me` | any | `Session` or 401 |
+| GET | `/api/demo-people` | none | `DemoPerson[]` |
+| GET | `/api/footprint/:personId` | citizen (self or household) | `Footprint` |
+| GET | `/api/people/:personId/alerts` | citizen (self or household) | `Alert[]` (newest first; also refreshes) |
+| GET | `/api/people/:personId/household` | citizen (self) | `HouseholdMember[]` |
+| POST | `/api/alerts/:alertId/respond` | citizen (owner or household) | body `{ response: "me" \| "not_me", reason? }` → `{ caseId: string \| null }` |
+| GET | `/api/disputes/:caseId` | citizen (owner or household) | `Dispute` |
+| GET | `/api/signal/:idNumber` | bank session or `x-api-key` | `Signal` |
+| POST | `/api/simulate/check` | any session (demo) | body `{ personId, requesterId, faceScore }` → `{ check: CheckItem; newAlerts: Alert[] }` |
+| POST | `/api/simulate/reset` | any session, only if `ALLOW_DEMO_RESET=true` | `{ ok: true }` |
+| GET | `/api/nbc/summary` | nbc session | `NbcRow[]` |
 
-**Files:**
-- Create: `lib/signal.ts`, `app/api/signal/[idNumber]/route.ts`, `tests/lib/signal.test.ts`
+In V0 every route returns fixtures from `lib/fixtures.ts` (Dara's footprint, her 2 alerts, one dispute, signal `DISPUTED`, etc.) with **no auth**, so the frontend can build every screen tonight. `docs/api.md` marks each route's state (`stub` / `real`) and the frontend should not rely on fixture IDs.
 
-**Interfaces:**
-- Consumes: store (`enrolled`, `disputesForPerson`), `DEMO_PEOPLE`, `getDataSource().getDocuments / getLostReports`.
-- Produces:
-  - `type Signal = { status: "CLEAR" | "DISPUTED" | "LOST"; since?: ISO }`
-  - `getSignal(idNumber: string): Promise<Signal>` — finds the person by matching `document_number` among enrolled people ∪ `DEMO_PEOPLE`; priority `DISPUTED` (since = earliest open dispute `createdAt`) > `LOST` (any document `LOST`; since = its lost report `reported_at`) > `CLEAR` (no `since`). Unknown number → `{ status: "CLEAR" }`.
-  - `GET /api/signal/:idNumber` → 200 `Signal` (never 404).
-
-- [ ] **Step 1: Write failing tests:**
-  - `010000001` (Sokha) → `{ status: "CLEAR" }` with no `since` key
-  - `010000002` (Dara) before any dispute → `LOST`, `since` = lost report date
-  - after Dara's "not me" → `DISPUTED`, `since` = dispute `createdAt`
-  - `999999999` → `{ status: "CLEAR" }`
-  - response body has only the keys `status` and optionally `since`
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: add disputed-ID signal for banks`.
-
-### Task 9: Simulate bank check and demo reset
-
-**Files:**
-- Create: `app/api/simulate/check/route.ts`, `app/api/simulate/reset/route.ts`, `tests/api/simulate.test.ts`
-
-**Interfaces:**
-- Consumes: `getStore().addSimulatedCheck`, `refreshAlerts`, `getDataSource().getPerson / getOrganization / getDocuments`, `resetMockSource`, `now()`.
-- Produces:
-  - `POST /api/simulate/check` body `{ personId: string; requesterId: string; faceScore: number }` → creates a `Verification` `{ id: "sim-" + uuid, check_type: "EKYC", checked_at: now, face_moi_score: faceScore, liveness_score: faceScore, score: faceScore, incorrect_fields: [], document_id: <first document's id> }`, then `refreshAlerts(personId)`; returns 200 `{ check, newAlerts: Alert[] }` (alerts created by this call). 400 if body invalid or `faceScore` outside 0–1; 404 if person or requester not found.
-  - `POST /api/simulate/reset` → clears the store and re-seeds mock data; 200 `{ ok: true }`. Returns 403 when `NODE_ENV === "production"` **and** `ALLOW_DEMO_RESET !== "true"` (set it on the demo machine).
-
-- [ ] **Step 1: Write failing tests:**
-  - simulate for `p-dara`, `org-wallet-x`, `0.42` → `newAlerts` has `used_after_lost` and `failed_face_match` for the new check; footprint now shows the check with `simulated: true`
-  - simulate for `p-sokha`, `org-angkor-bank`, `0.95` → `newAlerts: []`
-  - `faceScore: 1.5` → 400; unknown requester → 404
-  - reset → `refreshAlerts` no longer returns the simulated alerts
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: add simulate bank check and demo reset`.
-
-### Task 10: Demo-path integration test and M4 checkpoint
-
-**Files:**
-- Create: `tests/demo-paths.test.ts`
-- Modify: `README.md` and `CamTrace.md` §12.5 (add `simulate/reset`; add "Run the demo with `npm run build && npm start`" under Quick start)
-
-**Interfaces:**
-- Consumes: the route handlers only (import `GET`/`POST` from each `route.ts`).
-
-- [ ] **Step 1: Write the test** with three `it` blocks that follow CamTrace.md §14, calling handlers in order:
-  - **Sokha:** footprint has 1 document, 2 checks, 1 vehicle; alerts `[]`; signal `010000001` → CLEAR
-  - **Dara:** signal `010000002` → LOST; simulate check (Wallet X, 0.42) → 2 high alerts; respond `not_me` on the `used_after_lost` alert → caseId; dispute `routedTo` includes `"MOI"`; signal → DISPUTED
-  - **Grandma Srey:** household of `p-rithy` lists `p-srey`; alerts for `p-srey` → `new_business` + `ghost_company`; respond `not_me` on `ghost_company` → dispute `routedTo ["MOC"]`
-- [ ] **Step 2: Run** `npm test` → PASS (all earlier tasks are in place; if it fails, fix the owning task's code, not the test).
-- [ ] **Step 3: Update docs** as listed above.
-- [ ] **Step 4: Checkpoint M4** — `npm run build && ALLOW_DEMO_RESET=true npm start`, then by hand:
-  1. `curl -X POST localhost:3000/api/simulate/reset`
-  2. `curl localhost:3000/api/signal/010000002` → LOST
-  3. `curl -X POST localhost:3000/api/simulate/check -H "content-type: application/json" -d '{"personId":"p-dara","requesterId":"org-wallet-x","faceScore":0.42}'` → 2 new alerts
-  4. `curl -X POST localhost:3000/api/alerts/<alertId>/respond -H "content-type: application/json" -d '{"response":"not_me"}'` → caseId
-  5. `curl localhost:3000/api/disputes/<caseId>` → ROUTED to MOI, NBC
-  6. `curl localhost:3000/api/signal/010000002` → DISPUTED
-  - plus `npm test && npm run lint` pass
-- [ ] **Step 5: Commit and open PR** `test: add end-to-end demo path test`.
+- [ ] **Step 1: Failing test** `tests/api/contract.test.ts`: call each route handler; assert status 200 and the presence of every top-level key of its response type (e.g. footprint has `person, documents, checks, lostReports, businesses, vehicles, employment, payments, applications`; signal `status` ∈ `CLEAR|DISPUTED|LOST`). Run → FAIL.
+- [ ] **Step 2:** Implement types, fixtures, `lib/http.ts` (`jsonError(status, message)`, `withErrors(fn)` mapping known errors to status codes) and the stub routes. Run → PASS.
+- [ ] **Step 3:** Write `docs/api.md`; link it from README's Backend API section (replace the table with a link + one-line summary).
+- [ ] **Step 4: Checkpoint V0** — `npm run build && npm run lint && npm test`; `npm run dev`, curl three routes. Commit `feat: publish API contract with fixture-backed routes`.
+- [ ] **Step 5: Ship to the frontend** — **ask the human** before merging `docs/readme` and `feat/scaffold` into `main` and pushing (shared branch). Then tell the frontend team: pull `main`, read `docs/api.md`.
 
 ---
 
-## M5 Extras (nice to have)
+## V1 Real footprint
 
-### Task 11: NBC summary
+### Task 3: Mock seed and MockSource
 
-**Files:**
-- Create: `lib/nbc.ts`, `app/api/nbc/summary/route.ts`, `tests/lib/nbc.test.ts`
+**Files:** `lib/source.ts` (interface), `lib/mock/seed.ts`, `lib/mock/source.ts`, `tests/lib/mock-source.test.ts`.
+
+**Interfaces:** Produces `DataSource` (methods: `getPerson(id): Promise<Person|null>`, `getDocuments`, `getVerifications`, `getLostReports`, `getOrganizations`, `getVehicles`, `getCoverages` (NSSF only), `getPaymentStatuses`, `getApplications`, `getHouseholdRelationships` — each `(personId) => Promise<T[]>` — plus `getTaxRegistrations(organizationId)`, `getOrganization(id): Promise<Organization|null>`); `createSeed(now: Date): Seed`; `class MockSource implements DataSource`.
+
+Seed (dates relative to `now`):
+
+| ID | Data |
+|---|---|
+| `p-sokha` | doc `010000001` VALID; 2 checks by `org-angkor-bank` ("Angkor Demo Bank", `BANK`) 40 and 10 days ago, face 0.95, liveness 0.97; vehicle `2A-1234` REGISTERED |
+| `p-dara` | doc `d-dara-1` no. `010000002` LOST; lost report 7 days ago, `OPEN`; check `v-dara-1` by `org-wallet-x` ("Wallet X", `EWALLET`) 1 day ago, face 0.42, liveness 0.55, `document_id: "d-dara-1"` |
+| `p-srey` | doc `010000003` VALID; org `org-golden-lotus` ("Golden Lotus Trading Co.", `COMPANY`, ACTIVE, registered 20 days ago, `owner_id: "p-srey"`); no tax registration |
+| `p-rithy` | doc `010000004` VALID; relationship `{ person_id: "p-rithy", related_person_id: "p-srey", type: "GUARDIAN", authority_status: "ACTIVE" }` |
+
+- [ ] **Step 1: Failing tests:** Dara doc LOST, lost report exactly 7 days before `now`, check face 0.42 by `org-wallet-x`; Srey 1 org 20 days old and `getTaxRegistrations("org-golden-lotus")` → `[]`; Sokha 2 checks, 1 vehicle; Rithy relationship → `p-srey`; unknown person → `null` / `[]`. Run → FAIL.
+- [ ] **Step 2:** Implement. Run → PASS. Commit `feat: add seeded mock data source`.
+
+### Task 4: CamDX client, CamdxSource, sandbox smoke
+
+**Files:** `lib/camdx.ts`, `lib/source.ts` (`getDataSource`), `scripts/sandbox-smoke.ts`, `tests/lib/camdx.test.ts`; `package.json` (`sandbox:smoke: tsx --env-file=.env.local scripts/sandbox-smoke.ts`, `npm i -D tsx`).
 
 **Interfaces:**
-- Consumes: store (`enrolled`, `allDisputes`), `buildFootprint`.
-- Produces: `nbcSummary(): Promise<{ institution: string; checks: number; disputes: number; disputeRate: number }[]>` — groups all checks of enrolled people ∪ `DEMO_PEOPLE` by `requesterName`; `disputes` = disputes whose `recordRef` is one of that institution's checks; `disputeRate = disputes / checks` rounded to 2 decimals; sorted by `disputeRate` desc. `GET /api/nbc/summary` returns it.
+- `class CamdxError extends Error { status: number }`
+- `camdxGet<T>(path, query?): Promise<T | null>` — `null` on 404; throws `CamdxError` otherwise on non-2xx / network error.
+- `camdxList<T>(path, query?): Promise<T[]>` — pages `limit=100&offset=0,100,…` until a short page.
+- `extractItems<T>(json: unknown): T[]` — bare array, `{ data }`, `{ items }`; else `[]`.
+- `clearCamdxCache()`; GETs cached 30 s by URL.
+- `class CamdxSource implements DataSource` — paths from CamTrace.md §7.1; maps sandbox field names to our types at the edge.
+- `getDataSource(): DataSource` — person IDs starting `p-` → `MockSource` (the 4 demo stories); everything else → `CamdxSource`; `USE_MOCK=true` forces mock for all. `resetMockSource()` re-seeds.
 
-- [ ] **Step 1: Failing test:** after Dara's simulated check + "not me" → Wallet X row `{ checks: 2, disputes: 1, disputeRate: 0.5 }` first; Angkor Demo Bank `{ checks: 2, disputes: 0, disputeRate: 0 }`.
-- [ ] **Step 2–4:** run → FAIL, implement, run → PASS.
-- [ ] **Step 5: Commit** `feat: add NBC dispute summary`.
+- [ ] **Step 1: Failing tests** (stub `fetch`; env `CAMDX_BASE_URL=https://sandbox.test`, `CAMDX_TOKEN=camdx_test`): Bearer header and URL `https://sandbox.test/moi/open-api/v1/people/p1`; 404 → `null`; 500 → `CamdxError(500)`; 100 + 30 items → 2 requests, 130 items; `extractItems` cases; `getDataSource` routing for `p-dara` vs `abc123`. Run → FAIL.
+- [ ] **Step 2:** Implement. Run → PASS.
+- [ ] **Step 3:** Smoke script: takes a person ID, calls every `CamdxSource` method, prints count + first item's keys per section, exits non-zero on `CamdxError`. Run against the human's sandbox IDs. **Ledger every field-name or path mismatch** and fix the mapping in `CamdxSource` (the §7.1 `/moi/` path question, list shape, document-number field). Update CamTrace.md §7.1 with what's true.
+- [ ] **Step 4:** Commit `feat: add CamDX client and sandbox smoke script`.
 
-### Task 12: Extra risk rules
+### Task 5: Session, real footprint and household
 
-**Files:**
-- Modify: `lib/rules.ts`, `tests/lib/rules.test.ts`
+**Files:** `lib/session.ts`, `lib/demo-people.ts`, `lib/footprint.ts`, `db/schema.sql`, `lib/store/types.ts` + `lib/store/sqlite.ts` + `lib/store/index.ts` (enrollments + simulated checks tables only for now), real `auth/*`, `demo-people`, `footprint`, `household` routes; tests `tests/lib/session.test.ts`, `tests/lib/footprint.test.ts`, `tests/api/footprint.test.ts`; `npm i jose`.
 
-**Interfaces:** adds four rules to `runRules`, using the `RuleId`s already declared in Task 5.
+**Interfaces:**
+- `getSession(req: Request): Promise<Session | null>`; `sessionCookie(s: Session): string` (Set-Cookie value; HS256 JWT signed with `SESSION_SECRET`, `HttpOnly; SameSite=Lax; Path=/; Max-Age=28800`, `Secure` in production).
+- `requireCitizenAccess(req, personId): Promise<Session>` — allows the session's own person, or a person the session's person has an `ACTIVE` household relationship to; throws `UnauthorizedError` (401, no session) / `ForbiddenError` (403).
+- Login: `citizen` must be a `DemoPerson`; `bank` → `{ role: "bank", institution: "Demo Bank" }`; `nbc` → `{ role: "nbc" }`.
+- `DEMO_PEOPLE` = the 4 mock people + the human's sandbox IDs (names fetched at build time are not needed; hard-code them).
+- `Store` (this task): `enroll(personId): Promise<void>`, `enrolled(): Promise<string[]>`, `addSimulatedCheck(v: Verification): Promise<void>`, `simulatedChecks(personId): Promise<Verification[]>`, `reset(): Promise<void>`. `getStore()` opens `DATABASE_PATH` (default `data/camtrace.db`, creating `data/`), runs `db/schema.sql` (`create table if not exists`), and caches the instance on `globalThis`; `vitest.config.ts` sets `DATABASE_PATH=:memory:` and tests call `reset()` in `beforeEach`.
+- `buildFootprint(personId): Promise<Footprint | null>` — parallel fetch; merges simulated checks (`simulated: true`); checks newest first; `requesterName` falls back to `requester_id`; `BusinessItem.tax` = first ACTIVE tax reg, else first, else null; enrolls the person.
+
+- [ ] **Step 1: Failing tests:** login as `p-dara` → cookie; `me` returns the session; footprint `p-dara` with Dara's cookie → 200, `checks[0].requesterName === "Wallet X"`; with no cookie → 401; Dara's cookie on `p-sokha` → 403; Rithy's cookie on `p-srey` → 200 (household); Srey `businesses[0].tax === null`; unknown person → 404; data source throwing `CamdxError` → 502; household of `p-rithy` → `[{ personId: "p-srey", type: "GUARDIAN", ... }]`. Run → FAIL.
+- [ ] **Step 2:** Implement; replace those routes' fixtures. Run → PASS.
+- [ ] **Step 3: Checkpoint V1** — smoke script exits 0; `npm run dev`, log in via curl as a sandbox person, `/api/footprint/<id>` shows real records; another ID → 403; tests/build/lint pass. Update `docs/api.md` states. Commit `feat: real footprint with session access control`; open PR.
+
+---
+
+## V2 Alerts in the database
+
+### Task 6: MVP rules
+
+**Files:** `lib/rules.ts`, `tests/lib/rules.test.ts`.
+
+**Interfaces:** `runRules(fp: Footprint, now: Date): RuleHit[]`.
 
 | Rule | Fires when | Level | Title |
 |---|---|---|---|
-| `mule_pattern` | ≥ 3 different `requester_id` among checks in the 7 days before `now` (recordRef = newest of those checks) | medium | `Your ID was checked by ${n} organisations this week` |
-| `vehicle_transfer` | vehicle `status === "TRANSFER_PENDING"` | confirm | `Transfer pending for vehicle ${plate_number}` |
-| `unknown_application` | application `submitted_at` within 30 days of `now` | confirm | `New application submitted in your name` |
-| `nssf_failed` | payment `status === "FAILED"` | info | `An NSSF payment failed` |
+| `used_after_lost` | check `checked_at` > `reported_at` of a lost report whose document is still `LOST`; if the check has `document_id`, only that document counts | high | `${requesterName} checked your reported-lost ID` |
+| `failed_face_match` | `face_moi_score < 0.6` or `liveness_score < 0.6` (nulls ignored) or `incorrect_fields.length > 0` | high | `${requesterName} checked your ID, face match low` |
+| `new_business` | `owner_id === person.id` and registered within 30 days of `now` | confirm | `You are listed as owner of ${legal_name}` |
+| `ghost_company` | `status === "ACTIVE"` and (`tax === null` or `tax.status !== "ACTIVE"`) | medium | `${legal_name} has no tax registration` |
 
-- [ ] **Step 1: Failing tests:** one positive and one negative case per rule (e.g. 3 requesters in 7 days → hit; 3 requesters over 10 days → none).
-- [ ] **Step 2–4:** run → FAIL, implement, run → PASS. Seeds stay unchanged, so the M4 demo test must still pass.
-- [ ] **Step 5: Checkpoint M5** — `npm test && npm run build && npm run lint`; `curl localhost:3000/api/nbc/summary` shows Wallet X first after the Dara flow.
-- [ ] **Step 6: Commit and open PR** `feat: add extra risk rules`.
+`detail`: one sentence with the date (`"12 Dec 2026"` format) and, for face rules, the scores (`"Face match 0.42, liveness 0.55."`).
+
+- [ ] **Step 1: Failing tests:** Dara-shaped → exactly `used_after_lost` + `failed_face_match`, both high, `recordRef {verification, v-dara-1}`, title `"Wallet X checked your reported-lost ID"`; check before the report → no `used_after_lost`; document back to VALID → none; null scores + no incorrect fields → no `failed_face_match`; `incorrect_fields: ["dob"]` → fires; Srey-shaped → `new_business` + `ghost_company`; 31-day-old business → no `new_business`; ACTIVE tax → no `ghost_company`; Sokha-shaped → `[]`. Run → FAIL.
+- [ ] **Step 2:** Implement. Run → PASS. Commit `feat: add MVP risk rules`.
+
+### Task 7: Alerts and disputes in SQLite
+
+**Files:** extend `db/schema.sql`, `lib/store/types.ts` + `lib/store/sqlite.ts`, `lib/alerts.ts`, `lib/disputes.ts`, real `people/[personId]/alerts`, `alerts/[alertId]/respond`, `disputes/[caseId]` routes; tests `tests/lib/store.test.ts`, `tests/lib/alerts.test.ts`, `tests/api/disputes.test.ts`.
+
+**Interfaces:**
+- Schema: `enrollments(person_id pk, enrolled_at, telegram_chat_id null)`, `alerts(id pk, person_id, key, rule, level, title, detail, record_type, record_id, created_at, response null, case_id null, unique(person_id, key))`, `disputes(case_id pk, person_id, alert_id unique, record_type, record_id, requester_name null, reason null, routed_to text /* JSON */, status, created_at, history text /* JSON */)`, `simulated_checks(id pk, person_id, data text /* JSON */, created_at)`, `signal_checks(id integer pk autoincrement, institution, id_number_hash, status, checked_at)`.
+- Store adds: `upsertAlerts(personId, hits: RuleHit[]): Promise<Alert[]>` (inserts only new keys, `insert or ignore`; returns all of the person's alerts newest first), `listAlerts(personId)`, `getAlert(id)`, `setAlertResponse(id, response, caseId): Promise<boolean>` (false if already answered — conditional update `where response is null`), `createDispute(d)`, `getDispute(caseId)`, `disputesForPerson(personId)`, `allDisputes()`, `logSignalCheck(institution, idNumberHash, status)`, `signalChecks()`.
+- `refreshAlerts(personId): Promise<{ alerts: Alert[]; created: Alert[] } | null>`.
+- `routeDispute(ref, requesterKind): Institution[]` — verification → `["MOI"]` + `"NBC"` if kind ∈ `BANK|EWALLET|MFI`; organization → `["MOC"]`; vehicle → `["MPWT"]`; application → `["MOI"]`; payment → `["MLVT"]`.
+- `respondToAlert(alertId, response, reason?): Promise<{ caseId: string | null }>`; throws `NotFoundError` / `ConflictError`. Case ID `CT-` + 6 uppercase alphanumerics. History `[RECEIVED "Report received", ROUTED "Sent to MOI, NBC"]`.
+
+- [ ] **Step 1: Failing tests:** store (dedupe by key; `setAlertResponse` returns false the second time); `refreshAlerts("p-dara")` → 2 alerts, again → still 2 and `created: []`; Srey → `new_business` + `ghost_company`; Sokha → `[]`; Dara `not_me` → `CT-XXXXXX`, routed `["MOI","NBC"]`; `me` → `caseId: null`, no dispute; second response → 409; unknown → 404; `{ response: "maybe" }` → 400; `GET /api/disputes/<id>` → history length 2; another citizen → 403. Run → FAIL.
+- [ ] **Step 2:** Implement. Run → PASS.
+- [ ] **Step 3: Checkpoint V2** — `npm run dev`: Dara 2 high alerts, Srey 2, Sokha 0; call twice → no duplicates; restart `npm run dev` → alerts still there (`data/camtrace.db` exists). Commit `feat: persist alerts and disputes in SQLite`; open PR.
 
 ---
 
-## M6 Real sandbox
+## V3 Report + bank
 
-### Task 13: Sandbox smoke script and field reconciliation
+### Task 8: Signal API
 
-**Files:**
-- Create: `scripts/sandbox-smoke.ts`
-- Modify: `package.json` (`"sandbox:smoke": "tsx --env-file=.env.local scripts/sandbox-smoke.ts"`, `npm i -D tsx`), `lib/types.ts` / `lib/camdx.ts` if field names differ, `lib/demo-people.ts`, `CamTrace.md` §7.1
+**Files:** `lib/signal.ts`, real `signal/[idNumber]` route, `tests/lib/signal.test.ts`.
+
+**Interfaces:** `getSignal(idNumber): Promise<Signal>` — finds the person by `document_number` among enrolled people ∪ `DEMO_PEOPLE`; `DISPUTED` (since = earliest dispute not `RESOLVED`) > `LOST` (any document `LOST`; since = its lost report) > `CLEAR`. Unknown → `{ status: "CLEAR" }`. Route auth: bank session, or header `x-api-key` matching one entry of `BANK_API_KEYS` (format `key1:Institution One,key2:Institution Two`); else 401. Every call logs `logSignalCheck(institution, sha256(idNumber), status)`.
+
+- [ ] **Step 1: Failing tests:** Sokha `010000001` → `{ status: "CLEAR" }` (no `since` key); Dara before dispute → LOST with lost-report date; after `not_me` → DISPUTED; `999999999` → CLEAR; body keys ⊆ `{status, since}`; no key → 401; valid key → 200 and one audit row with a 64-hex hash (not the raw number). Run → FAIL.
+- [ ] **Step 2:** Implement. Run → PASS. Commit `feat: add bank signal API with key auth and audit`.
+
+### Task 9: Simulate, reset, demo-path test
+
+**Files:** real `simulate/check` and `simulate/reset` routes, `tests/api/simulate.test.ts`, `tests/demo-paths.test.ts`; delete `lib/fixtures.ts` if no route still uses it.
 
 **Interfaces:**
-- Consumes: `CamdxSource`.
+- `POST /api/simulate/check` — creates `Verification { id: "sim-" + uuid, check_type: "EKYC", checked_at: now, face_moi_score = liveness_score = score = faceScore, incorrect_fields: [], document_id: first document }`, stores it, runs `refreshAlerts`, returns `{ check, newAlerts: created }`. 400 if `faceScore` ∉ [0, 1] or body invalid; 404 if person or requester unknown.
+- `POST /api/simulate/reset` — 403 unless `ALLOW_DEMO_RESET=true`; clears alerts, disputes, simulated checks and enrollments for mock (`p-`) people only, re-seeds mock data.
 
-- [ ] **Step 1: Write the script** — takes a person ID argument, calls every `CamdxSource` method, prints for each section the item count and the keys of the first item, and exits non-zero on any `CamdxError`.
-- [ ] **Step 2: Run** `npm run sandbox:smoke -- <sandbox person id>` (QA picks IDs from the sandbox). Compare printed keys with `lib/types.ts`.
-- [ ] **Step 3: Fix mismatches** in `CamdxSource` by mapping sandbox fields to our types (keep our type names; map at the edge). Settle the open questions: real paths for businesses / vehicles / coverages (CamTrace.md §7.1 note), the list response shape, and the document number field name.
-- [ ] **Step 4: Set real IDs** in `lib/demo-people.ts` for people who exist in the sandbox.
-- [ ] **Step 5: Checkpoint M6** — script exits 0 for each demo person; `USE_MOCK=false npm run dev` shows a real footprint at `/api/footprint/<id>`; `npm test` still passes (tests use mock mode).
-- [ ] **Step 6: Commit and open PR** `feat: reconcile CamDX sandbox fields`.
+- [ ] **Step 1: Failing tests:** Dara + Wallet X + 0.42 → `newAlerts` = `used_after_lost` + `failed_face_match` for the new check; Sokha + Angkor + 0.95 → `[]`; 1.5 → 400; unknown requester → 404; reset without the flag → 403; with it → simulated alerts gone.
+- [ ] **Step 2: Demo-path test** `tests/demo-paths.test.ts` (route handlers only, following CamTrace.md §14): **Sokha** footprint 1 doc / 2 checks / 1 vehicle, alerts `[]`, signal CLEAR. **Dara** signal LOST → simulate → 2 high → `not_me` on `used_after_lost` → dispute routed incl. MOI → signal DISPUTED. **Srey** via Rithy's session: household lists `p-srey` → alerts `new_business` + `ghost_company` → `not_me` on `ghost_company` → routed `["MOC"]`. Run → FAIL, implement, → PASS.
+- [ ] **Step 3: Checkpoint V3** — `npm run build && ALLOW_DEMO_RESET=true npm start`; curl: login (save cookie) → reset → signal `010000002` with `x-api-key` → LOST → simulate Dara → respond `not_me` → dispute ROUTED to MOI, NBC → signal → DISPUTED. `docs/api.md` all routes `real`. Commit `feat: simulate check, reset and demo-path test`; open PR; **ask the human** to merge so the frontend switches from fixtures to real data.
+
+---
+
+## V4 Extras
+
+### Task 10: NBC summary, Telegram
+
+**Files:** `lib/nbc.ts`, real `nbc/summary` route, `lib/telegram.ts`, hook into `refreshAlerts`; tests `tests/lib/nbc.test.ts`, `tests/lib/telegram.test.ts`; `.env.example` (add `DATABASE_PATH`, `SESSION_SECRET`, `BANK_API_KEYS`, `ALLOW_DEMO_RESET`, `TELEGRAM_DEMO_CHAT_ID`).
+
+**Interfaces:**
+- `nbcSummary(): Promise<NbcRow[]>` — checks of enrolled ∪ demo people grouped by `requesterName`; disputes = disputes whose `requesterName` matches; `disputeRate` rounded to 2 dp; sorted by rate desc. Route: nbc session only.
+- `notify(personId, alert): Promise<void>` — only for `level === "high"`; chat = enrollment's `telegram_chat_id` ?? `TELEGRAM_DEMO_CHAT_ID`; no-op if no token or chat; message `🔴 ${title}\n${detail}\nOpen CamTrace to respond.`; never throws (log and continue).
+
+- [ ] **Step 1: Failing tests:** after Dara flow, Wallet X row `{ checks: 2, disputes: 1, disputeRate: 0.5 }` first; citizen session → 403; `notify` calls `https://api.telegram.org/bot<token>/sendMessage` once for a high alert, never for `confirm`, and swallows a 500. Run → FAIL → implement → PASS.
+- [ ] **Step 2: Checkpoint V4** — `npm run build && npm start` on the demo laptop: NBC summary lists Wallet X first after the Dara flow; a simulated Dara check sends a Telegram message to the demo phone (if configured). Commit `feat: NBC summary and Telegram alerts`; open PR.
+
+---
+
+## V5 Hardening + freeze
+
+### Task 11: Demo-laptop verification and freeze
+
+- [ ] **Step 1:** On the demo laptop with `npm run build && npm start`, run all 3 demo paths with the frontend, reset between runs, twice in a row. Fix only failures found; each fix gets a failing test first.
+- [ ] **Step 2:** Confirm 401/403/404/502 return `{ error }` with no stack traces in production mode.
+- [ ] **Step 2b:** Turn Wi-Fi off and confirm the 3 mock demo paths still work (sandbox people show a clear error, not a crash). Record the backup demo video.
+- [ ] **Step 3:** Update README (Quick start env vars, `docs/api.md` link, how to reset the demo) and CamTrace.md §12.4–12.5.
+- [ ] **Step 4: Checkpoint V5 (11:30)** — `npm test && npm run build && npm run lint` pass; demo paths pass twice on the demo laptop; **ask the human** before tagging `main` as `demo-freeze` and pushing the tag.

@@ -27,7 +27,7 @@ Built for the CamDX Hackathon 2026 (Techo Startup Center). The idea, pitch, arch
 
 ## Quick start
 
-Requirements: Node.js 20 or later, npm, git.
+Requirements: Node.js 22.13 or later (for the built-in `node:sqlite`), npm, git.
 
 ```bash
 git clone https://github.com/rinborobin/camtrace.git
@@ -54,9 +54,9 @@ npx create-next-app@latest . --typescript --tailwind --eslint --app --no-src-dir
 | Framework | Next.js (App Router) + TypeScript |
 | Backend | Next.js API routes (keeps the CamDX token on the server) |
 | UI | Tailwind CSS; Khmer font (Kantumruy Pro or Noto Sans Khmer) |
-| Storage | SQLite or a JSON file for the demo; Supabase if we need hosting |
+| Storage | SQLite file (`data/camtrace.db`) via Node's built-in `node:sqlite` |
 | Alerts | Telegram Bot API (optional) |
-| Deploy | Vercel, with secrets in environment variables |
+| Run | `npm run build && npm start` on the demo laptop (no deployment) |
 
 ---
 

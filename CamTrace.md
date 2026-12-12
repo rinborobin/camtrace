@@ -312,9 +312,9 @@ Thresholds are demo defaults; tune with real data. Most alerts ask "Was this you
 | Framework | Next.js (App Router) + TypeScript |
 | Backend | Next.js API routes (keeps the CamDX token server-side) |
 | UI | Tailwind CSS; Khmer font (Kantumruy Pro / Noto Sans Khmer) |
-| Storage | Supabase, or SQLite / JSON file for the demo |
+| Storage | SQLite file via Node's built-in `node:sqlite` (hosted Postgres later; the schema is plain SQL) |
 | Alerts | Telegram Bot API (optional) |
-| Deploy | Vercel (token in environment variables) |
+| Run | `npm run build && npm start` on the demo laptop; no deployment needed for judging |
 
 ### 12.3 Project structure
 

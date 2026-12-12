@@ -33,17 +33,15 @@ Requirements: Node.js 22.13 or later (for the built-in `node:sqlite`), npm, git.
 git clone https://github.com/rinborobin/camtrace.git
 cd camtrace
 npm install
-cp .env.example .env.local   # then fill in the values
+cp .env.example .env.local   # then fill in the values (.env also works)
 npm run dev                  # http://localhost:3000
 ```
 
 With `USE_MOCK=true` (the default) the app runs on seeded demo data and needs no CamDX token.
 
-**First-time scaffold (backend lead, once):** the Next.js app isn't created yet. Run this in the repo root, then commit:
+The app is already scaffolded (Next.js 16.5, App Router, Tailwind): just `npm install`. Run the tests with `npm test`.
 
-```bash
-npx create-next-app@latest . --typescript --tailwind --eslint --app --no-src-dir
-```
+**Next.js 16 note:** this version differs from older tutorials. Read [AGENTS.md](AGENTS.md) and the docs bundled in `node_modules/next/dist/docs/` before relying on older patterns.
 
 ---
 

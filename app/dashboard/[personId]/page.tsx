@@ -74,11 +74,12 @@ function HomeContent() {
                 iconTone={a.level === "high" ? "disputed" : "lost"}
                 title={a.title}
                 detail={
-                  <>
-                    <StatusChip level={a.level} /> <span className="tabular">{formatDateTime(a.createdAt, lang)}</span>
-                    {" · "}
-                    {inferAlertMinistries(a.rule).join(", ")}
-                  </>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <StatusChip level={a.level} />
+                    <span className="tabular">
+                      {formatDateTime(a.createdAt, lang)} · {inferAlertMinistries(a.rule).join(", ")}
+                    </span>
+                  </span>
                 }
                 onClick={() => setSelectedAlertId(a.id)}
               />

@@ -5,7 +5,7 @@ The backend API the frontend builds against. **Shapes are frozen**: fields may b
 - All types are in [`lib/types.ts`](../lib/types.ts). Import them in the frontend: `import type { Footprint } from "@/lib/types"`.
 - All responses are JSON. Errors are always `{ "error": "message" }` with status 400 / 401 / 403 / 404 / 409 / 502.
 - Call the API from the browser with `fetch("/api/...")` (same origin; the session cookie is sent automatically). Never call CamDX from the browser.
-- **State** says whether a route returns sample data (`stub`) or real data (`real`). Stubs ignore auth and return the same sample (mostly Dara) whatever the ID: don't rely on their IDs or dates.
+- Every route returns real data (CamDX sandbox, or seeded demo people offline).
 
 ## Auth (mock CamDigiKey)
 
@@ -133,7 +133,7 @@ The *Simulate bank check* button calls `simulate/check`, then the alerts page sh
 
 | Method | Route | Auth | State | Response |
 |---|---|---|---|---|
-| GET | `/api/nbc/summary` | nbc session | stub | `NbcRow[]`, highest dispute rate first |
+| GET | `/api/nbc/summary` | nbc session | real | `NbcRow[]`, highest dispute rate first. Log in with `{ "role": "nbc" }` first |
 
 `[{ "institution": "Wallet X", "checks": 2, "disputes": 1, "disputeRate": 0.5 }]`
 

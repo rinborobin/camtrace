@@ -105,7 +105,8 @@ Copy `.env.example` to `.env.local` and fill it in. Get the sandbox URL and toke
 | `DATABASE_PATH` | no | SQLite file, default `data/camtrace.db` |
 | `BANK_API_KEYS` | for bank systems | `key:Institution,key2:Institution 2`; the bank screen logs in instead |
 | `ALLOW_DEMO_RESET` | on the demo laptop | `true` enables `POST /api/simulate/reset` |
-| `TELEGRAM_BOT_TOKEN` | no | For Telegram alerts |
+| `TELEGRAM_BOT_TOKEN` | no | Telegram bot (from @BotFather) for red alerts |
+| `TELEGRAM_DEMO_CHAT_ID` | with the bot | Chat that receives the alerts (the demo phone) |
 
 ---
 

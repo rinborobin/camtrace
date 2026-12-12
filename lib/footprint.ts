@@ -23,7 +23,7 @@ async function resolveRequesters(src: DataSource, checks: Verification[]): Promi
 const byNewest = (a: CheckItem, b: CheckItem) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime();
 
 /** Everything under one person's ID, fetched live (CamDX or seed) plus CamTrace's simulated checks. Null if unknown. */
-export async function buildFootprint(personId: string): Promise<Footprint | null> {
+export async function buildFootprint(personId: string, { enroll = true }: { enroll?: boolean } = {}): Promise<Footprint | null> {
   const src = getDataSource(personId);
   const person = await src.getPerson(personId);
   if (!person) return null;
@@ -58,6 +58,6 @@ export async function buildFootprint(personId: string): Promise<Footprint | null
     })
     .sort(byNewest);
 
-  await store.enroll(personId);
+  if (enroll) await store.enroll(personId);
   return { person, documents, checks, lostReports, businesses, vehicles, employment, payments, applications };
 }

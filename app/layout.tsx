@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, Kantumruy_Pro } from "next/font/google";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
+const atkinson = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-plus-jakarta",
+  weight: ["400", "600", "700"],
+  variable: "--font-atkinson",
   display: "swap",
 });
 
@@ -21,7 +21,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0b2545",
+  themeColor: "#1c3faa",
 };
 
 export const metadata: Metadata = {
@@ -36,8 +36,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${kantumruy.variable}`}>
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+    <html lang="en" className={`${atkinson.variable} ${kantumruy.variable}`}>
+      <body className="min-h-dvh bg-paper text-ink antialiased">
         <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>

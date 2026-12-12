@@ -1,8 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import type { Language } from "@/lib/types";
-import { t } from "@/lib/i18n";
+import { t, type Language } from "@/lib/i18n";
 
 interface LanguageContextValue {
   lang: Language;

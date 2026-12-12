@@ -9,16 +9,16 @@ import {
   ShieldAlert,
   TrendingUp,
 } from "lucide-react";
-import type { NbcInstitutionSummary } from "@/lib/types";
-import { fetchNbcSummary, resetDemoState } from "@/lib/api";
+import type { NbcRow } from "@/lib/types";
+import { fetchNbcSummary, loginSession, resetDemoData } from "@/lib/api";
 import { useLanguage } from "@/components/LanguageProvider";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { DashboardSkeleton, ErrorState } from "@/components/ui/StateViews";
 
 export default function NbcDashboardPage() {
-  const { lang, strings } = useLanguage();
-  const [rows, setRows] = useState<NbcInstitutionSummary[]>([]);
+  const { strings } = useLanguage();
+  const [rows, setRows] = useState<NbcRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,6 +26,7 @@ export default function NbcDashboardPage() {
     setLoading(true);
     setError(null);
     try {
+      await loginSession({ role: "nbc" }).catch(() => {});
       const data = await fetchNbcSummary();
       setRows(data);
     } catch (err) {
@@ -39,14 +40,18 @@ export default function NbcDashboardPage() {
     void load();
   }, [load]);
 
-  const handleReset = () => {
-    resetDemoState();
-    void load();
+  const handleReset = async () => {
+    try {
+      await resetDemoData();
+      await load();
+    } catch {
+      // Ignore if reset is disabled
+    }
   };
 
   const totalChecks = rows.reduce((sum, r) => sum + r.checks, 0);
   const totalDisputes = rows.reduce((sum, r) => sum + r.disputes, 0);
-  const flaggedOrgs = rows.filter((r) => r.trend !== "NORMAL").length;
+  const flaggedOrgs = rows.filter((r) => r.disputeRate >= 0.05).length;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24">
@@ -116,14 +121,14 @@ export default function NbcDashboardPage() {
           {/* Institution Cards (Mobile-First) */}
           <section className="space-y-3">
             {rows.map((row) => {
-              const name = lang === "km" ? row.institution_kh : row.institution;
-              const isSpike = row.trend === "SPIKE";
-              const isWatch = row.trend === "WATCH";
-              const barWidth = Math.min(100, Math.max(4, Math.round(row.disputeRate * 5)));
+              const ratePct = Math.round(row.disputeRate * 1000) / 10;
+              const isSpike = row.disputeRate >= 0.1;
+              const isWatch = !isSpike && row.disputeRate >= 0.05;
+              const barWidth = Math.min(100, Math.max(4, Math.round(ratePct)));
 
               return (
                 <article
-                  key={row.institutionId}
+                  key={row.institution}
                   className={`rounded-2xl border p-4 shadow-2xs ${
                     isSpike
                       ? "border-red-300 bg-red-50/50"
@@ -133,9 +138,9 @@ export default function NbcDashboardPage() {
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex items-center gap-2.5">
                       <div
-                        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                           isSpike
                             ? "bg-red-100 text-red-700"
                             : isWatch
@@ -145,12 +150,7 @@ export default function NbcDashboardPage() {
                       >
                         <Building2 className="h-4 w-4" />
                       </div>
-                      <div>
-                        <h2 className="text-sm font-extrabold text-navy-900">{name}</h2>
-                        <span className="text-[11px] font-semibold text-slate-500">
-                          {row.kind.replace("_", " ")}
-                        </span>
-                      </div>
+                      <h2 className="text-sm font-extrabold text-navy-900">{row.institution}</h2>
                     </div>
 
                     {isSpike ? (
@@ -186,17 +186,13 @@ export default function NbcDashboardPage() {
                         }`}
                       >
                         {isSpike && <TrendingUp className="h-3.5 w-3.5" />}
-                        {row.disputeRate}% {strings.nbcDisputeRate}
+                        {ratePct}% {strings.nbcDisputeRate}
                       </span>
                     </div>
                     <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
                       <div
                         className={`h-full rounded-full transition-all ${
-                          isSpike
-                            ? "bg-red-600"
-                            : isWatch
-                              ? "bg-amber-500"
-                              : "bg-teal-600"
+                          isSpike ? "bg-red-600" : isWatch ? "bg-amber-500" : "bg-teal-600"
                         }`}
                         style={{ width: `${barWidth}%` }}
                       />

@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import type { AlertItem, AlertRespondResult } from "@/lib/types";
+import type { Alert, Footprint, Institution, RespondResult, RuleId } from "@/lib/types";
 import { respondToAlert } from "@/lib/api";
 import { formatDate, formatDateTime, formatScorePercent } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -22,45 +22,76 @@ import { AlertLevelBadge, MinistryBadge, SignalBadge } from "@/components/ui/Bad
 import { MaskedValue } from "@/components/ui/MaskedValue";
 
 interface AlertDetailFlowProps {
-  personId: string;
-  alert: AlertItem;
-  onResponded?: (updated: AlertRespondResult) => void;
+  alert: Alert;
+  footprint?: Footprint | null;
+  onResponded?: (result: RespondResult, response: "me" | "not_me") => void;
   onClose?: () => void;
 }
 
+export function inferAlertMinistries(rule: RuleId): Institution[] {
+  switch (rule) {
+    case "used_after_lost":
+    case "failed_face_match":
+    case "mule_pattern":
+      return ["MOI", "NBC"];
+    case "new_business":
+    case "ghost_company":
+      return ["MOC"];
+    case "vehicle_transfer":
+      return ["MPWT"];
+    case "nssf_failed":
+      return ["MLVT"];
+    default:
+      return ["MOI"];
+  }
+}
+
 export function AlertDetailFlow({
-  personId,
   alert,
+  footprint,
   onResponded,
   onClose,
 }: AlertDetailFlowProps) {
   const { lang, strings } = useLanguage();
   const [step, setStep] = useState<"review" | "confirm_not_me">("review");
-  const [reason, setReason] = useState(alert.reason ?? "");
+  const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [localResult, setLocalResult] = useState<AlertRespondResult | null>(null);
+  const [localDecision, setLocalDecision] = useState<{
+    response: "me" | "not_me";
+    caseId: string | null;
+  } | null>(null);
 
-  const effectiveResponse = localResult?.response ?? alert.response;
-  const effectiveCaseId = localResult?.caseId ?? alert.caseId;
-  const effectiveRoutedTo = localResult?.routedTo ?? alert.routedTo;
-  const effectiveStatus = localResult?.status ?? alert.caseStatus ?? "ROUTED";
+  const ministries = inferAlertMinistries(alert.rule);
+  const effectiveResponse = localDecision?.response ?? alert.response;
+  const effectiveCaseId = localDecision ? localDecision.caseId : alert.caseId;
 
-  const title = lang === "km" ? alert.title_kh : alert.title;
-  const detail = lang === "km" ? alert.detail_kh : alert.detail;
-  const ev = alert.evidence;
+  const linkedCheck =
+    alert.recordRef.type === "verification"
+      ? footprint?.checks.find((c) => c.id === alert.recordRef.id)
+      : undefined;
+  const linkedBusiness =
+    alert.recordRef.type === "organization"
+      ? footprint?.businesses.find((b) => b.id === alert.recordRef.id)
+      : undefined;
+  const linkedDocument = linkedCheck?.document_id
+    ? footprint?.documents.find((d) => d.id === linkedCheck.document_id)
+    : footprint?.documents[0];
+  const linkedLostReport = linkedDocument
+    ? footprint?.lostReports.find((r) => r.document_id === linkedDocument.id)
+    : footprint?.lostReports[0];
 
   const handleRespond = async (decision: "me" | "not_me") => {
     setSubmitting(true);
     setError(null);
     try {
-      const result = await respondToAlert(personId, alert, {
+      const result = await respondToAlert(alert.id, {
         response: decision,
         reason: decision === "not_me" && reason.trim() ? reason.trim() : undefined,
       });
-      setLocalResult(result);
+      setLocalDecision({ response: decision, caseId: result.caseId });
       setStep("review");
-      onResponded?.(result);
+      onResponded?.(result, decision);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit your response.");
     } finally {
@@ -69,31 +100,25 @@ export function AlertDetailFlow({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Alert header */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <AlertLevelBadge level={alert.level} />
-          <MinistryBadge code={alert.routedTo} />
-          {alert.alsoNotify?.map((m) => (
-            <span
-              key={m}
-              className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600"
-            >
-              + {m}
-            </span>
+          {ministries.map((m) => (
+            <MinistryBadge key={m} code={m} />
           ))}
         </div>
-        <h2 className="text-lg font-extrabold leading-snug text-navy-900">{title}</h2>
-        <p className="text-sm leading-relaxed text-slate-600">{detail}</p>
+        <h2 className="text-lg font-extrabold leading-snug text-navy-900">{alert.title}</h2>
+        <p className="text-sm leading-relaxed text-slate-600">{alert.detail}</p>
         <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
           <Clock className="h-3.5 w-3.5" />
           {formatDateTime(alert.createdAt, lang)}
         </p>
       </div>
 
-      {/* Recorded Evidence Box */}
-      {ev && (
+      {/* Recorded Evidence Box (resolved from Footprint via recordRef) */}
+      {(linkedCheck || linkedBusiness || linkedDocument) && (
         <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
           <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
             <FileWarning className="h-3.5 w-3.5 text-navy-900" />
@@ -101,115 +126,119 @@ export function AlertDetailFlow({
           </h3>
 
           <dl className="grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-2">
-            {ev.institutionName && (
-              <div className="rounded-xl bg-white p-2.5 shadow-2xs">
-                <dt className="text-[11px] font-medium text-slate-500">Institution / Source</dt>
-                <dd className="mt-0.5 flex items-center gap-1.5 font-bold text-slate-900">
-                  <Building2 className="h-3.5 w-3.5 text-teal-700" />
-                  {ev.institutionName}
-                </dd>
-              </div>
+            {linkedCheck && (
+              <>
+                <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+                  <dt className="text-[11px] font-medium text-slate-500">Institution</dt>
+                  <dd className="mt-0.5 flex items-center gap-1.5 font-bold text-slate-900">
+                    <Building2 className="h-3.5 w-3.5 text-teal-700" />
+                    {linkedCheck.requesterName}
+                  </dd>
+                </div>
+
+                <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+                  <dt className="text-[11px] font-medium text-slate-500">Checked At</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900">
+                    {formatDateTime(linkedCheck.checked_at, lang)}
+                  </dd>
+                </div>
+
+                {typeof linkedCheck.face_moi_score === "number" && (
+                  <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+                    <dt className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <ScanFace className="h-3.5 w-3.5" />
+                        {strings.faceMatch}
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          linkedCheck.face_moi_score < 0.6 ? "text-red-600" : "text-teal-700"
+                        }`}
+                      >
+                        {formatScorePercent(linkedCheck.face_moi_score)}
+                      </span>
+                    </dt>
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full ${
+                          linkedCheck.face_moi_score < 0.6 ? "bg-red-600" : "bg-teal-600"
+                        }`}
+                        style={{ width: `${Math.round(linkedCheck.face_moi_score * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {typeof linkedCheck.liveness_score === "number" && (
+                  <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+                    <dt className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+                      <span>{strings.liveness}</span>
+                      <span
+                        className={`font-bold ${
+                          linkedCheck.liveness_score < 0.6 ? "text-red-600" : "text-teal-700"
+                        }`}
+                      >
+                        {formatScorePercent(linkedCheck.liveness_score)}
+                      </span>
+                    </dt>
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full ${
+                          linkedCheck.liveness_score < 0.6 ? "bg-red-600" : "bg-teal-600"
+                        }`}
+                        style={{ width: `${Math.round(linkedCheck.liveness_score * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
             )}
 
-            {ev.purpose && (
-              <div className="rounded-xl bg-white p-2.5 shadow-2xs">
-                <dt className="text-[11px] font-medium text-slate-500">Purpose</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900">{ev.purpose}</dd>
-              </div>
-            )}
-
-            {ev.documentNumber && (
-              <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+            {linkedDocument && (
+              <div className="rounded-xl bg-white p-2.5 shadow-2xs sm:col-span-2">
                 <dt className="text-[11px] font-medium text-slate-500">ID Document</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900">
-                  <MaskedValue value={ev.documentNumber} />
+                <dd className="mt-0.5 flex items-center justify-between font-semibold text-slate-900">
+                  <MaskedValue value={linkedDocument.document_number} />
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                    {linkedDocument.status}
+                  </span>
                 </dd>
               </div>
             )}
 
-            {ev.checkedAt && (
-              <div className="rounded-xl bg-white p-2.5 shadow-2xs">
-                <dt className="text-[11px] font-medium text-slate-500">Checked At</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900">
-                  {formatDateTime(ev.checkedAt, lang)}
-                </dd>
-              </div>
-            )}
-
-            {ev.reportedLostAt && (
+            {alert.rule === "used_after_lost" && linkedLostReport && (
               <div className="rounded-xl border border-red-200 bg-red-50/70 p-2.5 sm:col-span-2">
                 <dt className="text-[11px] font-bold uppercase tracking-wide text-red-700">
                   Reported Lost Earlier
                 </dt>
                 <dd className="mt-0.5 text-xs font-semibold text-red-900">
-                  Reported lost on {formatDateTime(ev.reportedLostAt, lang)} — check occurred AFTER
-                  loss report.
+                  Reported lost on {formatDateTime(linkedLostReport.reported_at, lang)} — check
+                  occurred after the loss report.
                 </dd>
               </div>
             )}
 
-            {typeof ev.faceMoiScore === "number" && (
-              <div className="rounded-xl bg-white p-2.5 shadow-2xs">
-                <dt className="flex items-center justify-between text-[11px] font-medium text-slate-500">
-                  <span className="inline-flex items-center gap-1">
-                    <ScanFace className="h-3.5 w-3.5" />
-                    {strings.faceMatch}
-                  </span>
-                  <span
-                    className={`font-bold ${
-                      ev.faceMoiScore < 0.6 ? "text-red-600" : "text-teal-700"
-                    }`}
-                  >
-                    {formatScorePercent(ev.faceMoiScore)}
-                  </span>
-                </dt>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className={`h-full rounded-full ${
-                      ev.faceMoiScore < 0.6 ? "bg-red-600" : "bg-teal-600"
-                    }`}
-                    style={{ width: `${Math.round(ev.faceMoiScore * 100)}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {typeof ev.livenessScore === "number" && (
-              <div className="rounded-xl bg-white p-2.5 shadow-2xs">
-                <dt className="flex items-center justify-between text-[11px] font-medium text-slate-500">
-                  <span>{strings.liveness}</span>
-                  <span
-                    className={`font-bold ${
-                      ev.livenessScore < 0.6 ? "text-red-600" : "text-teal-700"
-                    }`}
-                  >
-                    {formatScorePercent(ev.livenessScore)}
-                  </span>
-                </dt>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className={`h-full rounded-full ${
-                      ev.livenessScore < 0.6 ? "bg-red-600" : "bg-teal-600"
-                    }`}
-                    style={{ width: `${Math.round(ev.livenessScore * 100)}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {ev.businessName && (
+            {linkedBusiness && (
               <div className="rounded-xl bg-white p-2.5 shadow-2xs sm:col-span-2">
                 <dt className="text-[11px] font-medium text-slate-500">Registered Business</dt>
-                <dd className="mt-0.5 font-bold text-slate-900">{ev.businessName}</dd>
+                <dd className="mt-0.5 font-bold text-slate-900">{linkedBusiness.legal_name}</dd>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                  {ev.registrationDate && (
-                    <span>Registered: {formatDate(ev.registrationDate, lang)}</span>
-                  )}
-                  {ev.taxStatus && (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
-                      Tax: {ev.taxStatus}
+                  {linkedBusiness.company_registration_date && (
+                    <span>
+                      Registered: {formatDate(linkedBusiness.company_registration_date, lang)}
                     </span>
                   )}
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-semibold ${
+                      linkedBusiness.tax
+                        ? "bg-teal-50 text-teal-800"
+                        : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {linkedBusiness.tax
+                      ? `TIN: ${linkedBusiness.tax.tin}`
+                      : strings.noTaxWarning}
+                  </span>
                 </div>
               </div>
             )}
@@ -228,7 +257,7 @@ export function AlertDetailFlow({
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
           <p className="text-sm font-bold text-navy-900">{strings.questionPrompt}</p>
           <p className="mt-0.5 text-xs text-slate-500">
-            Reporting unauthorized use notifies {alert.routedTo} and immediately warns banks.
+            Reporting unauthorized use routes a case to {ministries.join(" + ")} and warns banks.
           </p>
           <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
@@ -284,7 +313,7 @@ export function AlertDetailFlow({
 
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-600">
             <span className="rounded-md bg-white px-2 py-1 shadow-2xs">
-              Case → <strong className="text-navy-900">{alert.routedTo}</strong>
+              Case → <strong className="text-navy-900">{ministries.join(", ")}</strong>
             </span>
             <span className="rounded-md bg-white px-2 py-1 shadow-2xs">
               Bank Signal → <strong className="text-red-700">DISPUTED</strong>
@@ -339,30 +368,24 @@ export function AlertDetailFlow({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-slate-50 p-3 text-xs sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-slate-50 p-3 text-xs">
             <div>
               <span className="block text-[11px] font-medium text-slate-500">
                 {strings.caseIdLabel}
               </span>
               <span className="mt-0.5 block font-mono font-bold text-navy-900">
-                {effectiveCaseId ?? "CT-MOI-2026-0412"}
+                {effectiveCaseId ?? "PENDING"}
               </span>
             </div>
             <div>
               <span className="block text-[11px] font-medium text-slate-500">
                 {strings.routedToLabel}
               </span>
-              <span className="mt-0.5 inline-flex items-center gap-1 font-bold text-navy-900">
-                <MinistryBadge code={effectiveRoutedTo} />
-              </span>
-            </div>
-            <div className="col-span-2 sm:col-span-1">
-              <span className="block text-[11px] font-medium text-slate-500">
-                {strings.caseStatusLabel}
-              </span>
-              <span className="mt-0.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-900">
-                {effectiveStatus}
-              </span>
+              <div className="mt-0.5 flex flex-wrap gap-1">
+                {ministries.map((m) => (
+                  <MinistryBadge key={m} code={m} />
+                ))}
+              </div>
             </div>
           </div>
 
@@ -370,13 +393,6 @@ export function AlertDetailFlow({
             <span className="text-xs font-semibold text-red-900">{strings.bankSignalUpdated}</span>
             <SignalBadge status="DISPUTED" size="sm" />
           </div>
-
-          {(reason || alert.reason) && (
-            <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
-              <span className="font-semibold text-slate-500">Your note: </span>
-              {reason || alert.reason}
-            </div>
-          )}
 
           <p className="text-[11px] font-medium text-slate-500">{strings.proofNotice}</p>
 

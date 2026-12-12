@@ -10,14 +10,13 @@ import {
   FileCheck2,
   ShieldAlert,
 } from "lucide-react";
-import type { DisputeCase } from "@/lib/types";
+import type { Dispute } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
 import { MinistryBadge, SignalBadge } from "@/components/ui/Badges";
 
-export function CaseStatusView({ dispute }: { dispute: DisputeCase }) {
+export function CaseStatusView({ dispute }: { dispute: Dispute }) {
   const { lang, strings } = useLanguage();
-  const title = lang === "km" ? dispute.title_kh : dispute.title;
 
   return (
     <div className="space-y-4">
@@ -29,22 +28,20 @@ export function CaseStatusView({ dispute }: { dispute: DisputeCase }) {
             {dispute.caseId}
           </span>
           <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-navy-950">
-            {dispute.status.replace("_", " ")}
+            {dispute.status.replaceAll("_", " ")}
           </span>
         </div>
 
-        <h1 className="mt-3 text-lg font-extrabold leading-snug">{title}</h1>
+        <h1 className="mt-3 text-lg font-extrabold leading-snug">
+          {dispute.requesterName
+            ? `Dispute regarding ${dispute.requesterName}`
+            : `Identity Dispute (${dispute.recordRef.type})`}
+        </h1>
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-200">
           <span>{strings.routedToLabel}:</span>
-          <MinistryBadge code={dispute.routedTo} />
-          {dispute.alsoNotify?.map((m) => (
-            <span
-              key={m}
-              className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-200"
-            >
-              + {m}
-            </span>
+          {dispute.routedTo.map((m) => (
+            <MinistryBadge key={m} code={m} />
           ))}
         </div>
 
@@ -63,11 +60,9 @@ export function CaseStatusView({ dispute }: { dispute: DisputeCase }) {
               {strings.bankSignalUpdated}
             </span>
           </div>
-          <SignalBadge status={dispute.signalStatus} size="sm" />
+          <SignalBadge status="DISPUTED" size="sm" />
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-red-900">
-          {strings.caseCreatedDesc}
-        </p>
+        <p className="mt-2 text-xs leading-relaxed text-red-900">{strings.caseCreatedDesc}</p>
 
         <Link
           href="/bank"
@@ -98,40 +93,23 @@ export function CaseStatusView({ dispute }: { dispute: DisputeCase }) {
         <ol className="mt-4 space-y-4">
           {dispute.history.map((item, index) => {
             const isLast = index === dispute.history.length - 1;
-            const label = lang === "km" ? item.label_kh : item.label;
-
             return (
-              <li key={`${item.actor}-${index}`} className="relative flex gap-3">
+              <li key={`${item.status}-${index}`} className="relative flex gap-3">
                 {!isLast && (
                   <span
-                    className={`absolute left-[11px] top-6 h-full w-0.5 ${
-                      item.done ? "bg-teal-200" : "bg-slate-200"
-                    }`}
+                    className="absolute left-[11px] top-6 h-full w-0.5 bg-teal-200"
                     aria-hidden="true"
                   />
                 )}
                 <div className="relative z-10 mt-0.5 shrink-0">
-                  {item.done ? (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-white">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                    </span>
-                  ) : (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-amber-400 bg-amber-50">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-                    </span>
-                  )}
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-white">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  </span>
                 </div>
                 <div className="min-w-0 flex-1 pb-1">
-                  <p
-                    className={`text-sm font-bold leading-snug ${
-                      item.done ? "text-navy-900" : "text-slate-700"
-                    }`}
-                  >
-                    {label}
-                  </p>
+                  <p className="text-sm font-bold leading-snug text-navy-900">{item.note}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    {item.actor}
-                    {item.done ? ` · ${formatDateTime(item.at, lang)}` : " · In progress"}
+                    {item.status.replaceAll("_", " ")} · {formatDateTime(item.at, lang)}
                   </p>
                 </div>
               </li>

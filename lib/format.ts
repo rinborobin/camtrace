@@ -1,8 +1,8 @@
-import type { Language } from "./types";
+import type { Language } from "./i18n";
 
 /**
  * Masks sensitive national ID / document numbers so only the prefix and last 3 chars show.
- * Example: "010928475" -> "01••••475"
+ * Example: "010000002" -> "01••••002"
  */
 export function maskDocumentNumber(value: string): string {
   const cleaned = value.trim();
@@ -34,11 +34,18 @@ export function formatDateTime(iso: string, lang: Language = "en"): string {
   }).format(date);
 }
 
-export function formatScorePercent(score: number): string {
-  const pct = Math.round(score * 100);
-  return `${pct}%`;
+export function formatScorePercent(score: number | null | undefined): string {
+  if (typeof score !== "number") return "—";
+  return `${Math.round(score * 100)}%`;
 }
 
-export function formatKhr(amount: number): string {
-  return `${new Intl.NumberFormat("en-US").format(amount)} ៛`;
+export function formatUsd(amount: number): string {
+  return `$${amount.toFixed(2)}`;
+}
+
+export function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "CT";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }

@@ -1,260 +1,221 @@
-export type Language = "en" | "km";
+/**
+ * Shared types for the CamTrace backend and frontend.
+ * The API contract (docs/api.md) is built from these. Fields may be added, never removed or renamed.
+ */
 
-export type DocumentStatus = "VALID" | "LOST" | "REVOKED" | "EXPIRED";
-export type DocumentType = "NATIONAL_ID" | "PASSPORT" | "FAMILY_BOOK";
+export type ISO = string;
 
-export type SignalStatus = "CLEAR" | "DISPUTED" | "LOST";
+// ---------------------------------------------------------------------------
+// CamDX records (CamTrace.md §7.1). Fields marked `?` are guesses until checked against the sandbox.
+// ---------------------------------------------------------------------------
 
-export type AlertLevel = "HIGH" | "MEDIUM" | "CONFIRM" | "INFO";
-
-export type AlertRule =
-  | "USED_AFTER_LOST"
-  | "FAILED_FACE_MATCH"
-  | "MULE_PATTERN"
-  | "NEW_BUSINESS"
-  | "GHOST_COMPANY"
-  | "VEHICLE_TRANSFER"
-  | "UNKNOWN_APPLICATION"
-  | "NSSF_UNPAID";
-
-export type AlertResponseType = "me" | "not_me" | null;
-
-export type MinistryCode = "MOI" | "MOC" | "MPWT" | "MLVT" | "MEF" | "NBC" | "MOEYS" | "MOSVY";
-
-export interface PersonProfile {
+export type Person = {
   id: string;
   full_name: string;
   full_name_kh: string;
   dob: string;
-  identity_status: "ACTIVE" | "LOST_REPORTED" | "DISPUTED";
-  id_number: string;
-  phone_masked: string;
-  persona_tag: string;
-  persona_tag_kh: string;
-  persona_summary: string;
-  persona_summary_kh: string;
-  avatar_initials: string;
-  signal_status: SignalStatus;
-  lost_mode: boolean;
-  family_mode?: {
-    helper_name: string;
-    helper_name_kh: string;
-    relationship: string;
-    relationship_kh: string;
-    authority_status: "VERIFIED" | "PENDING";
-  };
-}
+  identity_status: string;
+};
 
-export interface IdentityDocument {
+export type DocumentStatus = "VALID" | "LOST" | "REVOKED" | "EXPIRED";
+
+export type IdentityDocument = {
   id: string;
-  document_type: DocumentType;
+  person_id: string;
+  document_type: string;
   document_number: string;
-  issued_at: string;
-  expires_at: string;
   status: DocumentStatus;
-}
+};
 
-export interface IdentityCheck {
+export type Verification = {
   id: string;
+  person_id: string;
   requester_id: string;
-  requester_name: string;
-  requester_name_kh?: string;
-  requester_kind: "BANK" | "E_WALLET" | "MFI" | "MINISTRY" | "TELECOM";
-  check_type: "EKYC_FACE" | "EKYC_OCR" | "CAMDIGIKEY_LOGIN" | "EKYB_OWNER";
-  purpose: "ACCOUNT_OPENING" | "LOAN" | "SIM" | "E_WALLET" | "BUSINESS_REG" | "LOGIN";
-  checked_at: string;
-  score: number;
-  face_moi_score: number;
-  liveness_score: number;
+  check_type: string;
+  checked_at: ISO;
+  score: number | null;
+  face_moi_score: number | null;
+  liveness_score: number | null;
   incorrect_fields: string[];
-  document_id: string;
-  flagged?: boolean;
-}
+  document_id?: string;
+};
 
-export interface LostReport {
+export type LostReport = {
   id: string;
+  person_id: string;
   document_id: string;
-  document_number: string;
-  reported_at: string;
-  status: "ACTIVE" | "RESOLVED";
-  location?: string;
-}
+  reported_at: ISO;
+  status: string;
+};
 
-export interface BusinessRecord {
+export type Organization = {
   id: string;
   legal_name: string;
-  legal_name_kh?: string;
-  registration_number: string;
-  status: "ACTIVE" | "SUSPENDED" | "DISSOLVED";
-  company_registration_date: string;
-  owner_id: string;
-  tax_registration: {
-    tin: string | null;
-    status: "ACTIVE" | "NONE" | "SUSPENDED";
-  };
-}
+  kind: string;
+  status: string;
+  company_registration_date?: string;
+  owner_id?: string;
+};
 
-export interface VehicleRecord {
+export type TaxRegistration = {
   id: string;
+  organization_id: string;
+  tin: string;
+  status: string;
+};
+
+export type Vehicle = {
+  id: string;
+  person_id: string;
   plate_number: string;
-  vehicle_type: "MOTORCYCLE" | "CAR" | "TRUCK";
-  make_model: string;
   status: "REGISTERED" | "SUSPENDED" | "TRANSFER_PENDING";
-  registered_at: string;
-}
+};
 
-export interface EmploymentRecord {
+export type Coverage = {
   id: string;
-  employer_name: string;
-  employer_name_kh?: string;
-  programme_code: "NSSF";
-  status: "ACTIVE" | "INACTIVE" | "EXPIRED";
+  person_id: string;
+  programme_code: string;
+  status: string;
   valid_until: string;
-  payment_status: "PAID" | "PENDING" | "FAILED";
-  payment_amount_khr: number;
-  last_payment_period: string;
-}
+  employer_id?: string;
+};
 
-export interface ServiceApplication {
+export type PaymentStatus = {
   id: string;
+  person_id: string;
+  status: "PAID" | "PENDING" | "FAILED";
+  amount: number;
+};
+
+export type ServiceApplication = {
+  id: string;
+  person_id: string;
   service_id: string;
-  service_name: string;
-  service_name_kh?: string;
-  ministry: MinistryCode;
-  submitted_at: string;
-  status: "SUBMITTED" | "IN_REVIEW" | "APPROVED" | "REJECTED";
-}
+  submitted_at: ISO;
+  status: string;
+};
 
-export interface HouseholdLink {
-  id: string;
-  member_person_id: string;
-  member_name: string;
-  member_name_kh: string;
-  relationship: "PARENT" | "GUARDIAN" | "GRANDCHILD" | "SPOUSE";
-  authority_status: "VERIFIED" | "PENDING";
-}
+export type HouseholdRelationship = {
+  person_id: string;
+  related_person_id: string;
+  type: string;
+  authority_status: string;
+};
 
-export interface FootprintResponse {
-  person: PersonProfile;
+// ---------------------------------------------------------------------------
+// CamTrace API types
+// ---------------------------------------------------------------------------
+
+export type Session =
+  | { role: "citizen"; personId: string }
+  | { role: "bank"; institution: string }
+  | { role: "nbc" };
+
+export type LoginRequest =
+  | { role: "citizen"; personId: string }
+  | { role: "bank" }
+  | { role: "nbc" };
+
+export type DemoPerson = {
+  personId: string;
+  name: string;
+  nameKh: string;
+  story: string;
+};
+
+export type CheckItem = Verification & {
+  requesterName: string;
+  requesterKind: string | null;
+  simulated: boolean;
+};
+
+export type BusinessItem = Organization & { tax: TaxRegistration | null };
+
+export type Footprint = {
+  person: Person;
   documents: IdentityDocument[];
-  checks: IdentityCheck[];
+  checks: CheckItem[];
   lostReports: LostReport[];
-  businesses: BusinessRecord[];
-  vehicles: VehicleRecord[];
-  employment: EmploymentRecord[];
+  businesses: BusinessItem[];
+  vehicles: Vehicle[];
+  employment: Coverage[];
+  payments: PaymentStatus[];
   applications: ServiceApplication[];
-  households?: HouseholdLink[];
-  lastSyncedAt: string;
-}
+};
 
-export interface AlertEvidence {
-  institutionName?: string;
-  checkType?: string;
-  purpose?: string;
-  checkedAt?: string;
-  faceMoiScore?: number;
-  livenessScore?: number;
-  incorrectFields?: string[];
-  reportedLostAt?: string;
-  documentNumber?: string;
-  businessName?: string;
-  registrationDate?: string;
-  taxStatus?: string;
-  plateNumber?: string;
-}
+export type RuleId =
+  | "used_after_lost"
+  | "failed_face_match"
+  | "new_business"
+  | "ghost_company"
+  | "mule_pattern"
+  | "vehicle_transfer"
+  | "unknown_application"
+  | "nssf_failed";
 
-export interface AlertItem {
+export type Level = "high" | "medium" | "confirm" | "info";
+
+export type RecordRef = {
+  type: "verification" | "organization" | "vehicle" | "application" | "payment";
+  id: string;
+};
+
+export type RuleHit = {
+  rule: RuleId;
+  level: Level;
+  title: string;
+  detail: string;
+  recordRef: RecordRef;
+};
+
+export type AlertResponse = "me" | "not_me";
+
+export type Alert = RuleHit & {
   id: string;
   personId: string;
-  rule: AlertRule;
-  level: AlertLevel;
-  title: string;
-  title_kh: string;
-  detail: string;
-  detail_kh: string;
-  recordRef: {
-    type: "identity_verification" | "business" | "vehicle" | "application" | "employment";
-    id: string;
-  };
-  routedTo: MinistryCode;
-  alsoNotify?: MinistryCode[];
-  createdAt: string;
-  response: AlertResponseType;
-  reason?: string;
-  caseId?: string;
-  caseStatus?: "SUBMITTED" | "ROUTED" | "UNDER_REVIEW" | "RESOLVED";
-  evidence?: AlertEvidence;
-}
+  key: string;
+  createdAt: ISO;
+  response: AlertResponse | null;
+  caseId: string | null;
+};
 
-export interface AlertRespondPayload {
-  response: "me" | "not_me";
-  reason?: string;
-}
+export type RespondRequest = { response: AlertResponse; reason?: string };
+export type RespondResult = { caseId: string | null };
 
-export interface AlertRespondResult {
-  alertId: string;
-  response: "me" | "not_me";
-  caseId?: string;
-  routedTo?: MinistryCode;
-  status?: "SUBMITTED" | "ROUTED";
-  signalStatus?: SignalStatus;
-  createdAt: string;
-}
+export type Institution = "MOI" | "MOC" | "MPWT" | "MLVT" | "NBC";
+export type DisputeStatus = "ROUTED" | "UNDER_REVIEW" | "RESOLVED";
 
-export interface DisputeHistoryEvent {
-  at: string;
-  label: string;
-  label_kh: string;
-  actor: string;
-  done: boolean;
-}
-
-export interface DisputeCase {
+export type Dispute = {
   caseId: string;
   personId: string;
   alertId: string;
-  title: string;
-  title_kh: string;
-  routedTo: MinistryCode;
-  alsoNotify?: MinistryCode[];
-  status: "SUBMITTED" | "ROUTED" | "UNDER_REVIEW" | "RESOLVED";
-  createdAt: string;
-  reason?: string;
-  signalStatus: SignalStatus;
-  history: DisputeHistoryEvent[];
-}
+  recordRef: RecordRef;
+  requesterName: string | null;
+  reason: string | null;
+  routedTo: Institution[];
+  status: DisputeStatus;
+  createdAt: ISO;
+  history: { at: ISO; status: DisputeStatus | "RECEIVED"; note: string }[];
+};
 
-export interface BankSignalResponse {
-  idNumber: string;
-  status: SignalStatus;
-  since?: string;
-  recommendation: "ALLOW" | "HOLD_VERIFY" | "BLOCK";
-  checkedAt: string;
-  matchedPersonaHint?: string;
-}
+export type SignalStatus = "CLEAR" | "DISPUTED" | "LOST";
+export type Signal = { status: SignalStatus; since?: ISO };
 
-export interface SimulateCheckPayload {
+export type HouseholdMember = {
   personId: string;
-  requesterId: string;
-  requesterName: string;
-  requesterKind?: "BANK" | "E_WALLET" | "MFI";
-  purpose?: "ACCOUNT_OPENING" | "LOAN" | "E_WALLET" | "SIM";
-  faceScore: number;
-}
+  name: string;
+  type: string;
+  authorityStatus: string;
+};
 
-export interface SimulateCheckResult {
-  check: IdentityCheck;
-  alertsCreated: AlertItem[];
-}
+export type SimulateCheckRequest = { personId: string; requesterId: string; faceScore: number };
+export type SimulateCheckResult = { check: CheckItem; newAlerts: Alert[] };
 
-export interface NbcInstitutionSummary {
-  institutionId: string;
+export type NbcRow = {
   institution: string;
-  institution_kh: string;
-  kind: "BANK" | "E_WALLET" | "MFI";
   checks: number;
   disputes: number;
   disputeRate: number;
-  trend: "SPIKE" | "WATCH" | "NORMAL";
-}
+};
 
+export type ApiError = { error: string };

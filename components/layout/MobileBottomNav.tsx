@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, BellRing, Building2, ShieldCheck } from "lucide-react";
@@ -12,13 +12,13 @@ interface MobileBottomNavProps {
   openAlertCount?: number;
 }
 
-export function MobileBottomNav({
+function MobileBottomNavInner({
   activePersonId,
   openAlertCount = 0,
 }: MobileBottomNavProps) {
   const pathname = usePathname();
   const { strings } = useLanguage();
-  const [resolvedPersonId, setResolvedPersonId] = useState<string>(activePersonId || "dara");
+  const [resolvedPersonId, setResolvedPersonId] = useState<string>(activePersonId || "p-dara");
 
   useEffect(() => {
     if (activePersonId) {
@@ -94,5 +94,13 @@ export function MobileBottomNav({
         })}
       </div>
     </nav>
+  );
+}
+
+export function MobileBottomNav(props: MobileBottomNavProps) {
+  return (
+    <Suspense fallback={null}>
+      <MobileBottomNavInner {...props} />
+    </Suspense>
   );
 }

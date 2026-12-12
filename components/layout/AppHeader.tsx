@@ -12,15 +12,9 @@ interface AppHeaderProps {
 
 export function AppHeader({ activePersonId, onResetDemo }: AppHeaderProps) {
   const { strings } = useLanguage();
-  const isMock = process.env.NEXT_PUBLIC_USE_FRONTEND_MOCK !== "false";
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur">
-      {isMock && (
-        <div className="bg-navy-900 px-3 py-1 text-center text-[11px] font-medium text-teal-200">
-          <span>{strings.mockBanner}</span>
-        </div>
-      )}
       <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-4 py-3">
         <Link href="/" className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-900 text-teal-300 shadow-xs">
@@ -47,7 +41,7 @@ export function AppHeader({ activePersonId, onResetDemo }: AppHeaderProps) {
             </Link>
           )}
 
-          {onResetDemo && isMock && (
+          {onResetDemo && (
             <button
               type="button"
               onClick={onResetDemo}
@@ -55,7 +49,7 @@ export function AppHeader({ activePersonId, onResetDemo }: AppHeaderProps) {
               className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">{strings.resetDemo}</span>
+              <span className="sr-only sm:not-sr-only">{strings.resetDemo}</span>
             </button>
           )}
 

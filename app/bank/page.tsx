@@ -17,11 +17,12 @@ import {
   ShieldOff,
   Zap,
 } from "lucide-react";
-import type { BankSignalResponse, PersonProfile, SimulateCheckResult } from "@/lib/types";
+import type { DemoPerson, Signal, SimulateCheckResult } from "@/lib/types";
 import {
   fetchBankSignal,
-  getDemoPersonas,
-  resetDemoState,
+  fetchDemoPeople,
+  loginSession,
+  resetDemoData,
   simulateBankCheck,
   SIMULATOR_INSTITUTIONS,
 } from "@/lib/api";
@@ -33,30 +34,40 @@ import { AlertLevelBadge, SignalBadge } from "@/components/ui/Badges";
 
 type BankTab = "check" | "simulate";
 
+const QUICK_DEMO_IDS = [
+  { label: "Dara", idNumber: "010000002" },
+  { label: "Sokha", idNumber: "010000001" },
+  { label: "Srey", idNumber: "010000003" },
+];
+
 function BankPortalContent() {
   const searchParams = useSearchParams();
   const { lang, strings } = useLanguage();
 
   const initialTab: BankTab = searchParams.get("tab") === "simulate" ? "simulate" : "check";
   const [tab, setTab] = useState<BankTab>(initialTab);
-  const [personas, setPersonas] = useState<PersonProfile[]>([]);
+  const [people, setPeople] = useState<DemoPerson[]>([]);
 
-  // Check Signal tab state
-  const [idInput, setIdInput] = useState("020917463");
+  // Check Signal state
+  const [idInput, setIdInput] = useState("010000002");
+  const [checkedId, setCheckedId] = useState<string>("");
   const [checking, setChecking] = useState(false);
-  const [signalResult, setSignalResult] = useState<BankSignalResponse | null>(null);
+  const [signalResult, setSignalResult] = useState<Signal | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
-  // Simulate Check tab state
-  const [simPersonId, setSimPersonId] = useState("dara");
-  const [simOrgId, setSimOrgId] = useState(SIMULATOR_INSTITUTIONS[0].id);
+  // Simulate Check state
+  const [simPersonId, setSimPersonId] = useState("p-dara");
+  const [simOrgId, setSimOrgId] = useState<string>(SIMULATOR_INSTITUTIONS[0].id);
   const [simFacePct, setSimFacePct] = useState(42);
   const [simulating, setSimulating] = useState(false);
   const [simResult, setSimResult] = useState<SimulateCheckResult | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
 
   useEffect(() => {
-    setPersonas(getDemoPersonas());
+    void loginSession({ role: "bank" }).catch(() => {});
+    void fetchDemoPeople()
+      .then((list) => setPeople(list))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -72,6 +83,7 @@ function BankPortalContent() {
     setCheckError(null);
     try {
       const res = await fetchBankSignal(trimmed);
+      setCheckedId(trimmed);
       setSignalResult(res);
     } catch (err) {
       setCheckError(err instanceof Error ? err.message : "Could not check signal.");
@@ -96,14 +108,9 @@ function BankPortalContent() {
     setSimError(null);
     setSimResult(null);
     try {
-      const org =
-        SIMULATOR_INSTITUTIONS.find((o) => o.id === simOrgId) ?? SIMULATOR_INSTITUTIONS[0];
       const result = await simulateBankCheck({
         personId: simPersonId,
-        requesterId: org.id,
-        requesterName: org.name,
-        requesterKind: org.kind,
-        purpose: org.kind === "E_WALLET" ? "E_WALLET" : "ACCOUNT_OPENING",
+        requesterId: simOrgId,
         faceScore: Number((simFacePct / 100).toFixed(2)),
       });
       setSimResult(result);
@@ -114,11 +121,14 @@ function BankPortalContent() {
     }
   };
 
-  const handleReset = () => {
-    resetDemoState();
-    setPersonas(getDemoPersonas());
-    setSignalResult(null);
-    setSimResult(null);
+  const handleReset = async () => {
+    try {
+      await resetDemoData();
+      setSignalResult(null);
+      setSimResult(null);
+    } catch {
+      // Ignore if reset is disabled
+    }
   };
 
   return (
@@ -188,7 +198,7 @@ function BankPortalContent() {
                   inputMode="numeric"
                   value={idInput}
                   onChange={(e) => setIdInput(e.target.value)}
-                  placeholder={strings.bankIdPlaceholder}
+                  placeholder="Enter ID e.g. 010000002"
                   className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 font-mono text-base font-bold tracking-wider text-navy-900 placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:text-slate-400 focus:border-navy-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-100"
                 />
 
@@ -207,23 +217,23 @@ function BankPortalContent() {
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   {strings.bankQuickPick}
                 </p>
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {personas.map((p) => (
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {QUICK_DEMO_IDS.map((item) => (
                     <button
-                      key={p.id}
+                      key={item.idNumber}
                       type="button"
-                      onClick={() => handleQuickPick(p.id_number)}
-                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors sm:flex-col sm:items-start ${
-                        idInput === p.id_number
+                      onClick={() => handleQuickPick(item.idNumber)}
+                      className={`rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                        idInput === item.idNumber
                           ? "border-navy-900 bg-navy-100/50"
                           : "border-slate-200 bg-slate-50/70 hover:border-slate-300"
                       }`}
                     >
-                      <span className="text-xs font-extrabold text-navy-900">
-                        {p.full_name.split(" ")[0]}
+                      <span className="block text-xs font-extrabold text-navy-900">
+                        {item.label}
                       </span>
-                      <span className="font-mono text-[11px] font-semibold text-slate-600">
-                        {p.id_number}
+                      <span className="block font-mono text-[10px] font-semibold text-slate-600">
+                        {item.idNumber}
                       </span>
                     </button>
                   ))}
@@ -264,9 +274,7 @@ function BankPortalContent() {
                       </div>
                     )}
                     <div>
-                      <p className="font-mono text-xs font-bold text-slate-600">
-                        ID {signalResult.idNumber}
-                      </p>
+                      <p className="font-mono text-xs font-bold text-slate-600">ID {checkedId}</p>
                       <h2
                         className={`text-base font-extrabold ${
                           signalResult.status === "DISPUTED"
@@ -306,10 +314,10 @@ function BankPortalContent() {
                   </div>
                   <div>
                     <span className="block text-[10px] font-bold uppercase text-slate-400">
-                      {signalResult.since ? "Flagged since" : "Checked at"}
+                      Since
                     </span>
                     <span className="font-semibold text-slate-700">
-                      {formatDateTime(signalResult.since ?? signalResult.checkedAt, lang)}
+                      {signalResult.since ? formatDateTime(signalResult.since, lang) : "—"}
                     </span>
                   </div>
                 </div>
@@ -340,25 +348,25 @@ function BankPortalContent() {
                 <label className="block text-xs font-bold text-slate-700">
                   {strings.simPersonLabel}
                 </label>
-                <div className="mt-1.5 grid grid-cols-3 gap-2">
-                  {personas.map((p) => {
-                    const selected = simPersonId === p.id;
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  {people.map((p) => {
+                    const selected = simPersonId === p.personId;
                     return (
                       <button
-                        key={p.id}
+                        key={p.personId}
                         type="button"
-                        onClick={() => setSimPersonId(p.id)}
-                        className={`rounded-xl border-2 px-2.5 py-2.5 text-center transition-colors ${
+                        onClick={() => setSimPersonId(p.personId)}
+                        className={`rounded-xl border-2 px-3 py-2 text-left transition-colors ${
                           selected
                             ? "border-navy-900 bg-navy-100/50 text-navy-900"
                             : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
                         }`}
                       >
                         <span className="block text-xs font-extrabold">
-                          {p.full_name.split(" ")[0]}
+                          {lang === "km" ? p.nameKh : p.name}
                         </span>
-                        <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
-                          {p.lost_mode ? "Lost ID" : p.family_mode ? "Family" : "Active"}
+                        <span className="block font-mono text-[10px] text-slate-500">
+                          {p.personId}
                         </span>
                       </button>
                     );
@@ -379,7 +387,7 @@ function BankPortalContent() {
                 >
                   {SIMULATOR_INSTITUTIONS.map((org) => (
                     <option key={org.id} value={org.id}>
-                      {org.name} ({org.kind.replace("_", " ")})
+                      {org.name} ({org.kind})
                     </option>
                   ))}
                 </select>
@@ -459,22 +467,19 @@ function BankPortalContent() {
                       {strings.simSuccessTitle}
                     </h3>
                     <p className="mt-0.5 text-xs text-slate-600">
-                      {simResult.alertsCreated.length} alert(s) pushed to citizen&apos;s CamTrace
-                      feed.
+                      {simResult.newAlerts.length} alert(s) returned by CamTrace rules.
                     </p>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  {simResult.alertsCreated.map((al) => (
+                  {simResult.newAlerts.map((al) => (
                     <div
                       key={al.id}
                       className="rounded-xl border border-red-200 bg-red-50/50 p-3"
                     >
                       <AlertLevelBadge level={al.level} />
-                      <p className="mt-1.5 text-xs font-extrabold text-navy-900">
-                        {lang === "km" ? al.title_kh : al.title}
-                      </p>
+                      <p className="mt-1.5 text-xs font-extrabold text-navy-900">{al.title}</p>
                     </div>
                   ))}
                 </div>

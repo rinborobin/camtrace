@@ -1,4 +1,4 @@
-import type { Language } from "./types";
+export type Language = "en" | "km";
 
 export const copy = {
   en: {

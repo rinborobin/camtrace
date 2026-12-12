@@ -2,20 +2,20 @@
 
 import React, { useEffect } from "react";
 import { X } from "lucide-react";
-import type { AlertItem, AlertRespondResult } from "@/lib/types";
+import type { Alert, Footprint, RespondResult } from "@/lib/types";
 import { useLanguage } from "@/components/LanguageProvider";
 import { AlertDetailFlow } from "./AlertDetailFlow";
 
 interface AlertDetailModalProps {
-  personId: string;
-  alert: AlertItem | null;
+  alert: Alert | null;
+  footprint?: Footprint | null;
   onClose: () => void;
-  onResponded: (result: AlertRespondResult) => void;
+  onResponded: (result: RespondResult, response: "me" | "not_me") => void;
 }
 
 export function AlertDetailModal({
-  personId,
   alert,
+  footprint,
   onClose,
   onResponded,
 }: AlertDetailModalProps) {
@@ -59,8 +59,8 @@ export function AlertDetailModal({
         </div>
 
         <AlertDetailFlow
-          personId={personId}
           alert={alert}
+          footprint={footprint}
           onResponded={onResponded}
           onClose={onClose}
         />

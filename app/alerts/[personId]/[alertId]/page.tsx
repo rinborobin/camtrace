@@ -1,24 +1,25 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import type { AlertItem } from "@/lib/types";
-import { fetchAlertById } from "@/lib/api";
+import type { Alert, Footprint } from "@/lib/types";
+import { fetchAlertById, fetchFootprint } from "@/lib/api";
 import { useLanguage } from "@/components/LanguageProvider";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { AlertDetailFlow } from "@/components/alerts/AlertDetailFlow";
 import { DashboardSkeleton, ErrorState } from "@/components/ui/StateViews";
 
-export default function AlertDetailPage() {
+function AlertDetailContent() {
   const params = useParams<{ personId: string; alertId: string }>();
-  const personId = params?.personId ?? "";
+  const personId = params?.personId ?? "p-dara";
   const alertId = params?.alertId ?? "";
   const { strings } = useLanguage();
 
-  const [alert, setAlert] = useState<AlertItem | null>(null);
+  const [alert, setAlert] = useState<Alert | null>(null);
+  const [footprint, setFootprint] = useState<Footprint | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,11 +27,15 @@ export default function AlertDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const found = await fetchAlertById(personId, alertId);
+      const [found, fp] = await Promise.all([
+        fetchAlertById(personId, alertId),
+        fetchFootprint(personId),
+      ]);
       if (!found) {
         setError("Alert record not found for this citizen.");
       }
       setAlert(found);
+      setFootprint(fp);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load alert.");
     } finally {
@@ -62,8 +67,8 @@ export default function AlertDetailPage() {
         {!loading && !error && alert && (
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
             <AlertDetailFlow
-              personId={personId}
               alert={alert}
+              footprint={footprint}
               onResponded={() => {
                 void load();
               }}
@@ -74,5 +79,13 @@ export default function AlertDetailPage() {
 
       <MobileBottomNav activePersonId={personId} />
     </div>
+  );
+}
+
+export default function AlertDetailPage() {
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <AlertDetailContent />
+    </Suspense>
   );
 }

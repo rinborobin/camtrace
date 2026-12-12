@@ -10,18 +10,19 @@ import {
   FileText,
   ScanFace,
   ShieldAlert,
+  Sparkles,
 } from "lucide-react";
-import type { AlertItem, FootprintResponse } from "@/lib/types";
-import { formatDate, formatDateTime, formatKhr, formatScorePercent } from "@/lib/format";
+import type { Alert, Footprint } from "@/lib/types";
+import { formatDate, formatDateTime, formatScorePercent, formatUsd } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
-import { MinistryBadge, StatusPill } from "@/components/ui/Badges";
+import { StatusPill } from "@/components/ui/Badges";
 import { MaskedValue } from "@/components/ui/MaskedValue";
 import { EmptySectionState } from "@/components/ui/StateViews";
 
 interface FootprintSectionsProps {
-  footprint: FootprintResponse;
-  alerts: AlertItem[];
-  onSelectAlert: (alert: AlertItem) => void;
+  footprint: Footprint;
+  alerts: Alert[];
+  onSelectAlert: (alert: Alert) => void;
 }
 
 function SectionCard({
@@ -79,11 +80,16 @@ export function FootprintSections({
     alerts.find((a) => a.recordRef.id === recordId);
 
   const hasFlaggedCheck = footprint.checks.some(
-    (c) => c.flagged || c.face_moi_score < 0.6 || c.liveness_score < 0.6
+    (c) =>
+      (typeof c.face_moi_score === "number" && c.face_moi_score < 0.6) ||
+      (typeof c.liveness_score === "number" && c.liveness_score < 0.6) ||
+      c.incorrect_fields.length > 0 ||
+      Boolean(findAlertForRecord(c.id))
   );
   const hasGhostBusiness = footprint.businesses.some(
-    (b) => b.status === "ACTIVE" && b.tax_registration.status === "NONE"
+    (b) => b.status === "ACTIVE" && b.tax === null
   );
+  const hasFailedPayment = footprint.payments.some((p) => p.status === "FAILED");
 
   return (
     <div className="grid grid-cols-1 gap-3.5">
@@ -93,7 +99,9 @@ export function FootprintSections({
         title={strings.sectionDocuments}
         orgLabel={strings.sectionDocumentsOrg}
         count={footprint.documents.length}
-        alertHighlight={footprint.documents.some((d) => d.status === "LOST" || d.status === "REVOKED")}
+        alertHighlight={footprint.documents.some(
+          (d) => d.status === "LOST" || d.status === "REVOKED"
+        )}
       >
         {footprint.documents.length === 0 ? (
           <EmptySectionState message={strings.emptyDocuments} />
@@ -114,7 +122,7 @@ export function FootprintSections({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                      {doc.document_type.replace("_", " ")}
+                      {doc.document_type.replaceAll("_", " ")}
                     </p>
                     <p className="mt-0.5 text-sm font-bold text-navy-900">
                       <MaskedValue value={doc.document_number} />
@@ -122,9 +130,6 @@ export function FootprintSections({
                   </div>
                   <StatusPill status={doc.status} tone={tone} />
                 </div>
-                <p className="mt-2 text-[11px] text-slate-500">
-                  Issued {formatDate(doc.issued_at, lang)} · Expires {formatDate(doc.expires_at, lang)}
-                </p>
               </div>
             );
           })
@@ -132,10 +137,9 @@ export function FootprintSections({
 
         {footprint.lostReports.length > 0 && (
           <div className="rounded-xl border border-red-200 bg-red-50/70 p-3 text-xs text-red-900">
-            <p className="font-bold">Active Lost ID Report</p>
+            <p className="font-bold">Lost ID Report ({footprint.lostReports[0].status})</p>
             <p className="mt-0.5 text-red-800">
               Reported {formatDateTime(footprint.lostReports[0].reported_at, lang)}
-              {footprint.lostReports[0].location ? ` · ${footprint.lostReports[0].location}` : ""}
             </p>
           </div>
         )}
@@ -153,44 +157,58 @@ export function FootprintSections({
           <EmptySectionState message={strings.emptyChecks} />
         ) : (
           footprint.checks.map((chk) => {
-            const isLowFace = chk.face_moi_score < 0.6 || chk.liveness_score < 0.6;
+            const isLowFace =
+              (typeof chk.face_moi_score === "number" && chk.face_moi_score < 0.6) ||
+              (typeof chk.liveness_score === "number" && chk.liveness_score < 0.6) ||
+              chk.incorrect_fields.length > 0;
             const linkedAlert = findAlertForRecord(chk.id);
-            const orgName = lang === "km" && chk.requester_name_kh ? chk.requester_name_kh : chk.requester_name;
 
             return (
               <div
                 key={chk.id}
                 className={`rounded-xl border p-3 ${
-                  chk.flagged || isLowFace
+                  isLowFace || linkedAlert
                     ? "border-red-200 bg-red-50/50"
                     : "border-slate-100 bg-slate-50/70"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-bold text-navy-900">{orgName}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-sm font-bold text-navy-900">{chk.requesterName}</p>
+                      {chk.simulated && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-navy-900 px-2 py-0.5 text-[10px] font-bold text-teal-300">
+                          <Sparkles className="h-2.5 w-2.5" />
+                          Simulated
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-                      {chk.purpose.replace("_", " ")} · {formatDateTime(chk.checked_at, lang)}
+                      {chk.check_type} · {formatDateTime(chk.checked_at, lang)}
                     </p>
                   </div>
                   {isLowFace ? (
                     <StatusPill status={strings.flaggedCheck} tone="danger" />
-                  ) : (
-                    <StatusPill status={chk.requester_kind.replace("_", " ")} tone="neutral" />
-                  )}
+                  ) : chk.requesterKind ? (
+                    <StatusPill status={chk.requesterKind} tone="neutral" />
+                  ) : null}
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs">
                   <span
                     className={`font-semibold ${
-                      chk.face_moi_score < 0.6 ? "text-red-700" : "text-teal-800"
+                      typeof chk.face_moi_score === "number" && chk.face_moi_score < 0.6
+                        ? "text-red-700"
+                        : "text-teal-800"
                     }`}
                   >
                     {strings.faceMatch}: {formatScorePercent(chk.face_moi_score)}
                   </span>
                   <span
                     className={`font-semibold ${
-                      chk.liveness_score < 0.6 ? "text-red-700" : "text-slate-600"
+                      typeof chk.liveness_score === "number" && chk.liveness_score < 0.6
+                        ? "text-red-700"
+                        : "text-slate-600"
                     }`}
                   >
                     {strings.liveness}: {formatScorePercent(chk.liveness_score)}
@@ -204,9 +222,7 @@ export function FootprintSections({
                     className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-red-700"
                   >
                     <ShieldAlert className="h-3.5 w-3.5" />
-                    {linkedAlert.response === "not_me"
-                      ? strings.viewCase
-                      : strings.reviewAlert}
+                    {linkedAlert.response === "not_me" ? strings.viewCase : strings.reviewAlert}
                   </button>
                 )}
               </div>
@@ -227,9 +243,8 @@ export function FootprintSections({
           <EmptySectionState message={strings.emptyBusinesses} />
         ) : (
           footprint.businesses.map((biz) => {
-            const missingTax = biz.tax_registration.status === "NONE";
+            const missingTax = biz.tax === null;
             const linkedAlert = findAlertForRecord(biz.id);
-            const name = lang === "km" && biz.legal_name_kh ? biz.legal_name_kh : biz.legal_name;
 
             return (
               <div
@@ -242,9 +257,12 @@ export function FootprintSections({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-bold text-navy-900">{name}</p>
+                    <p className="text-sm font-bold text-navy-900">{biz.legal_name}</p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      Reg: {biz.registration_number} · {formatDate(biz.company_registration_date, lang)}
+                      {biz.kind}
+                      {biz.company_registration_date
+                        ? ` · ${formatDate(biz.company_registration_date, lang)}`
+                        : ""}
                     </p>
                   </div>
                   <StatusPill
@@ -261,7 +279,7 @@ export function FootprintSections({
                     </span>
                   ) : (
                     <span className="font-medium text-slate-700">
-                      {strings.tinLabel}: {biz.tax_registration.tin}
+                      {strings.tinLabel}: {biz.tax?.tin} ({biz.tax?.status})
                     </span>
                   )}
                 </div>
@@ -273,9 +291,7 @@ export function FootprintSections({
                     className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-2.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-navy-800"
                   >
                     <ShieldAlert className="h-3.5 w-3.5" />
-                    {linkedAlert.response === "not_me"
-                      ? strings.viewCase
-                      : strings.reviewAlert}
+                    {linkedAlert.response === "not_me" ? strings.viewCase : strings.reviewAlert}
                   </button>
                 )}
               </div>
@@ -295,34 +311,41 @@ export function FootprintSections({
         {footprint.vehicles.length === 0 ? (
           <EmptySectionState message={strings.emptyVehicles} />
         ) : (
-          footprint.vehicles.map((veh) => (
-            <div
-              key={veh.id}
-              className="rounded-xl border border-slate-100 bg-slate-50/70 p-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="inline-block rounded-md border border-navy-900/20 bg-white px-2 py-0.5 font-mono text-xs font-extrabold tracking-wider text-navy-900">
+          footprint.vehicles.map((veh) => {
+            const linkedAlert = findAlertForRecord(veh.id);
+            return (
+              <div
+                key={veh.id}
+                className="rounded-xl border border-slate-100 bg-slate-50/70 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-block rounded-md border border-navy-900/20 bg-white px-2.5 py-1 font-mono text-xs font-extrabold tracking-wider text-navy-900">
                     {veh.plate_number}
                   </span>
-                  <p className="mt-1 text-sm font-bold text-slate-900">{veh.make_model}</p>
+                  <StatusPill
+                    status={veh.status.replaceAll("_", " ")}
+                    tone={
+                      veh.status === "REGISTERED"
+                        ? "good"
+                        : veh.status === "TRANSFER_PENDING"
+                          ? "warn"
+                          : "danger"
+                    }
+                  />
                 </div>
-                <StatusPill
-                  status={veh.status.replace("_", " ")}
-                  tone={
-                    veh.status === "REGISTERED"
-                      ? "good"
-                      : veh.status === "TRANSFER_PENDING"
-                        ? "warn"
-                        : "danger"
-                  }
-                />
+                {linkedAlert && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectAlert(linkedAlert)}
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-2.5 py-1.5 text-xs font-bold text-white"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    {strings.reviewAlert}
+                  </button>
+                )}
               </div>
-              <p className="mt-1.5 text-[11px] text-slate-500">
-                Registered {formatDate(veh.registered_at, lang)}
-              </p>
-            </div>
-          ))
+            );
+          })
         )}
       </SectionCard>
 
@@ -332,43 +355,55 @@ export function FootprintSections({
         title={strings.sectionEmployment}
         orgLabel={strings.sectionEmploymentOrg}
         count={footprint.employment.length}
-        alertHighlight={footprint.employment.some((e) => e.payment_status === "FAILED")}
+        alertHighlight={hasFailedPayment}
       >
-        {footprint.employment.length === 0 ? (
+        {footprint.employment.length === 0 && footprint.payments.length === 0 ? (
           <EmptySectionState message={strings.emptyEmployment} />
         ) : (
-          footprint.employment.map((emp) => {
-            const empName =
-              lang === "km" && emp.employer_name_kh ? emp.employer_name_kh : emp.employer_name;
-            return (
+          <>
+            {footprint.employment.map((emp) => (
               <div
                 key={emp.id}
                 className="rounded-xl border border-slate-100 bg-slate-50/70 p-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-bold text-navy-900">{empName}</p>
+                    <p className="text-sm font-bold text-navy-900">
+                      {emp.programme_code} Coverage
+                    </p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      NSSF Valid until {formatDate(emp.valid_until, lang)}
+                      Valid until {formatDate(emp.valid_until, lang)}
                     </p>
                   </div>
                   <StatusPill
-                    status={`NSSF ${emp.payment_status}`}
-                    tone={
-                      emp.payment_status === "PAID"
-                        ? "good"
-                        : emp.payment_status === "FAILED"
-                          ? "danger"
-                          : "warn"
-                    }
+                    status={emp.status}
+                    tone={emp.status === "ACTIVE" ? "good" : "warn"}
                   />
                 </div>
-                <p className="mt-1.5 text-xs font-medium text-slate-600">
-                  {emp.last_payment_period}: {formatKhr(emp.payment_amount_khr)}
-                </p>
               </div>
-            );
-          })
+            ))}
+
+            {footprint.payments.map((pay) => (
+              <div
+                key={pay.id}
+                className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 text-xs"
+              >
+                <span className="font-semibold text-slate-700">
+                  NSSF Contribution · {formatUsd(pay.amount)}
+                </span>
+                <StatusPill
+                  status={pay.status}
+                  tone={
+                    pay.status === "PAID"
+                      ? "good"
+                      : pay.status === "FAILED"
+                        ? "danger"
+                        : "warn"
+                  }
+                />
+              </div>
+            ))}
+          </>
         )}
       </SectionCard>
 
@@ -382,38 +417,33 @@ export function FootprintSections({
         {footprint.applications.length === 0 ? (
           <EmptySectionState message={strings.emptyApplications} />
         ) : (
-          footprint.applications.map((app) => {
-            const appName =
-              lang === "km" && app.service_name_kh ? app.service_name_kh : app.service_name;
-            return (
-              <div
-                key={app.id}
-                className="rounded-xl border border-slate-100 bg-slate-50/70 p-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-1.5">
-                      <MinistryBadge code={app.ministry} />
-                      <span className="text-[11px] text-slate-500">
-                        {formatDate(app.submitted_at, lang)}
-                      </span>
-                    </div>
-                    <p className="text-sm font-bold text-navy-900">{appName}</p>
-                  </div>
-                  <StatusPill
-                    status={app.status.replace("_", " ")}
-                    tone={
-                      app.status === "APPROVED"
-                        ? "good"
-                        : app.status === "REJECTED"
-                          ? "danger"
-                          : "warn"
-                    }
-                  />
+          footprint.applications.map((app) => (
+            <div
+              key={app.id}
+              className="rounded-xl border border-slate-100 bg-slate-50/70 p-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-navy-900">
+                    {app.service_id.replaceAll("_", " ")}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Submitted {formatDate(app.submitted_at, lang)}
+                  </p>
                 </div>
+                <StatusPill
+                  status={app.status.replaceAll("_", " ")}
+                  tone={
+                    app.status === "APPROVED"
+                      ? "good"
+                      : app.status === "REJECTED"
+                        ? "danger"
+                        : "warn"
+                  }
+                />
               </div>
-            );
-          })
+            </div>
+          ))
         )}
       </SectionCard>
     </div>

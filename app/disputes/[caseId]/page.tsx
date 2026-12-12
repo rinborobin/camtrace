@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import type { DisputeCase } from "@/lib/types";
+import type { Dispute } from "@/lib/types";
 import { fetchDisputeCase, getLastActivePersonId } from "@/lib/api";
 import { useLanguage } from "@/components/LanguageProvider";
 import { AppHeader } from "@/components/layout/AppHeader";
@@ -12,26 +12,21 @@ import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { CaseStatusView } from "@/components/cases/CaseStatusView";
 import { DashboardSkeleton, ErrorState } from "@/components/ui/StateViews";
 
-export default function DisputeCasePage() {
+function DisputeCaseContent() {
   const params = useParams<{ caseId: string }>();
   const caseId = params?.caseId ?? "";
   const { strings } = useLanguage();
 
-  const [dispute, setDispute] = useState<DisputeCase | null>(null);
+  const [dispute, setDispute] = useState<Dispute | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [fallbackPersonId, setFallbackPersonId] = useState("dara");
+  const [fallbackPersonId, setFallbackPersonId] = useState("p-dara");
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const found = await fetchDisputeCase(caseId);
-      if (!found) {
-        setError(
-          `Case "${caseId}" was not found. In mock mode, file a "This was not me" report first.`
-        );
-      }
       setDispute(found);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load case.");
@@ -69,5 +64,13 @@ export default function DisputeCasePage() {
 
       <MobileBottomNav activePersonId={activePersonId} />
     </div>
+  );
+}
+
+export default function DisputeCasePage() {
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <DisputeCaseContent />
+    </Suspense>
   );
 }

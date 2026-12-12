@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -13,30 +13,31 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import type { AlertItem, FootprintResponse } from "@/lib/types";
-import { fetchAlerts, fetchFootprint, resetDemoState } from "@/lib/api";
+import type { Alert, Footprint, SignalStatus } from "@/lib/types";
+import { fetchAlerts, fetchFootprint, resetDemoData } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { AlertDetailModal } from "@/components/alerts/AlertDetailModal";
+import { inferAlertMinistries } from "@/components/alerts/AlertDetailFlow";
 import { AlertLevelBadge, MinistryBadge, SignalBadge } from "@/components/ui/Badges";
 import { DashboardSkeleton, EmptySectionState, ErrorState } from "@/components/ui/StateViews";
 
 type AlertFilter = "all" | "open" | "reported" | "known";
 
-export default function AlertsListPage() {
+function AlertsListContent() {
   const params = useParams<{ personId: string }>();
-  const personId = params?.personId ?? "dara";
+  const personId = params?.personId ?? "p-dara";
   const { lang, strings } = useLanguage();
 
-  const [footprint, setFootprint] = useState<FootprintResponse | null>(null);
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [footprint, setFootprint] = useState<Footprint | null>(null);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
   const [filter, setFilter] = useState<AlertFilter>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedAlert, setSelectedAlert] = useState<AlertItem | null>(null);
+  const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
 
   const loadData = useCallback(
     async (silent = false) => {
@@ -48,12 +49,8 @@ export default function AlertsListPage() {
       setError(null);
       try {
         const [fp, al] = await Promise.all([fetchFootprint(personId), fetchAlerts(personId)]);
-        if (!fp) {
-          setError(`Citizen "${personId}" not found.`);
-        } else {
-          setFootprint(fp);
-          setAlerts(al);
-        }
+        setFootprint(fp);
+        setAlerts(al);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load alerts.");
       } finally {
@@ -68,7 +65,7 @@ export default function AlertsListPage() {
     void loadData(false);
   }, [loadData]);
 
-  // 60-second polling stand-in for CamDX IDENTITY_CHECKED events (Section 12.7)
+  // Poll every 60 seconds (docs/api.md)
   useEffect(() => {
     const timer = window.setInterval(() => {
       void loadData(true);
@@ -78,7 +75,7 @@ export default function AlertsListPage() {
 
   const handleResponded = async () => {
     const [fp, al] = await Promise.all([fetchFootprint(personId), fetchAlerts(personId)]);
-    if (fp) setFootprint(fp);
+    setFootprint(fp);
     setAlerts(al);
     if (selectedAlert) {
       const updated = al.find((a) => a.id === selectedAlert.id) ?? null;
@@ -86,15 +83,25 @@ export default function AlertsListPage() {
     }
   };
 
-  const handleReset = () => {
-    resetDemoState();
-    setSelectedAlert(null);
-    void loadData(false);
+  const handleReset = async () => {
+    try {
+      await resetDemoData();
+      setSelectedAlert(null);
+      await loadData(false);
+    } catch {
+      // Ignore if server disallows reset
+    }
   };
 
   const openAlerts = alerts.filter((a) => a.response === null);
   const reportedAlerts = alerts.filter((a) => a.response === "not_me");
   const knownAlerts = alerts.filter((a) => a.response === "me");
+
+  const isLost =
+    Boolean(footprint?.lostReports.length) ||
+    Boolean(footprint?.documents.some((d) => d.status === "LOST"));
+  const derivedSignal: SignalStatus =
+    reportedAlerts.length > 0 ? "DISPUTED" : isLost ? "LOST" : "CLEAR";
 
   const filteredAlerts = alerts.filter((a) => {
     if (filter === "open") return a.response === null;
@@ -140,7 +147,7 @@ export default function AlertsListPage() {
                   </p>
                 </div>
               </div>
-              <SignalBadge status={footprint.person.signal_status} size="sm" />
+              <SignalBadge status={derivedSignal} size="sm" />
             </div>
 
             <div className="mt-3.5 flex items-center justify-between gap-2 rounded-xl bg-white/10 px-3 py-2 text-[11px] text-slate-200">
@@ -209,11 +216,10 @@ export default function AlertsListPage() {
           ) : (
             <div className="space-y-3">
               {filteredAlerts.map((alert) => {
-                const title = lang === "km" ? alert.title_kh : alert.title;
-                const detail = lang === "km" ? alert.detail_kh : alert.detail;
+                const ministries = inferAlertMinistries(alert.rule);
                 const isDisputed = alert.response === "not_me";
                 const isKnown = alert.response === "me";
-                const isHigh = alert.level === "HIGH";
+                const isHigh = alert.level === "high";
 
                 return (
                   <article
@@ -230,7 +236,9 @@ export default function AlertsListPage() {
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <AlertLevelBadge level={alert.level} />
-                      <MinistryBadge code={alert.routedTo} />
+                      {ministries.map((m) => (
+                        <MinistryBadge key={m} code={m} />
+                      ))}
                       {isDisputed && alert.caseId && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-navy-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                           <FileCheck2 className="h-3 w-3 text-teal-300" />
@@ -246,9 +254,9 @@ export default function AlertsListPage() {
                     </div>
 
                     <h2 className="mt-2 text-sm font-extrabold leading-snug text-navy-900">
-                      {title}
+                      {alert.title}
                     </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">{detail}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">{alert.detail}</p>
                     <p className="mt-2 text-[11px] font-medium text-slate-500">
                       {formatDateTime(alert.createdAt, lang)}
                     </p>
@@ -300,8 +308,8 @@ export default function AlertsListPage() {
       )}
 
       <AlertDetailModal
-        personId={personId}
         alert={selectedAlert}
+        footprint={footprint}
         onClose={() => setSelectedAlert(null)}
         onResponded={() => {
           void handleResponded();
@@ -310,5 +318,13 @@ export default function AlertsListPage() {
 
       <MobileBottomNav activePersonId={personId} openAlertCount={openAlerts.length} />
     </div>
+  );
+}
+
+export default function AlertsListPage() {
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <AlertsListContent />
+    </Suspense>
   );
 }

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { AlertTriangle, CheckCircle2, Info, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
-import type { AlertLevel, MinistryCode, SignalStatus } from "@/lib/types";
+import type { Institution, Level, SignalStatus } from "@/lib/types";
 import { useLanguage } from "@/components/LanguageProvider";
 
 export function SignalBadge({ status, size = "md" }: { status: SignalStatus; size?: "sm" | "md" }) {
@@ -41,23 +41,23 @@ export function SignalBadge({ status, size = "md" }: { status: SignalStatus; siz
   );
 }
 
-export function AlertLevelBadge({ level }: { level: AlertLevel }) {
+export function AlertLevelBadge({ level }: { level: Level }) {
   switch (level) {
-    case "HIGH":
+    case "high":
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
           <AlertTriangle className="h-3 w-3" />
           High Risk
         </span>
       );
-    case "MEDIUM":
+    case "medium":
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
           <AlertTriangle className="h-3 w-3" />
           Medium Risk
         </span>
       );
-    case "CONFIRM":
+    case "confirm":
       return (
         <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-800">
           <Info className="h-3 w-3" />
@@ -74,7 +74,7 @@ export function AlertLevelBadge({ level }: { level: AlertLevel }) {
   }
 }
 
-export function MinistryBadge({ code }: { code: MinistryCode }) {
+export function MinistryBadge({ code }: { code: Institution | string }) {
   return (
     <span className="inline-flex items-center rounded-md border border-navy-100 bg-navy-100/70 px-2 py-0.5 text-[11px] font-bold tracking-wide text-navy-900">
       {code}

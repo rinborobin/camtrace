@@ -40,8 +40,14 @@ async function requesterOf(alert: Alert): Promise<{ name: string | null; kind: s
 /** "It was me" closes the alert; "This was not me" opens a case routed to the right institutions. */
 export async function respondToAlert(alert: Alert, response: AlertResponse, reason?: string): Promise<{ caseId: string | null }> {
   if (alert.response !== null) throw new ConflictError("This alert was already answered");
+  const store = getStore();
   let dispute: Dispute | null = null;
-  if (response === "not_me") {
+  let caseId: string | null = null;
+  // One case per record: a second alert about the same check joins the existing case.
+  const existing = response === "not_me" ? await store.disputeForRecord(alert.personId, alert.recordRef) : null;
+  if (existing) {
+    caseId = existing.caseId;
+  } else if (response === "not_me") {
     const requester = await requesterOf(alert);
     const routedTo = routeDispute(alert.recordRef, requester.kind);
     const at = now().toISOString();
@@ -60,10 +66,11 @@ export async function respondToAlert(alert: Alert, response: AlertResponse, reas
         { at, status: "ROUTED", note: `Sent to ${routedTo.join(", ")}` },
       ],
     };
+    caseId = dispute.caseId;
   }
-  const ok = await getStore().recordResponse(alert.id, response, dispute);
+  const ok = await store.recordResponse(alert.id, response, caseId, dispute);
   if (!ok) throw new ConflictError("This alert was already answered");
-  return { caseId: dispute?.caseId ?? null };
+  return { caseId };
 }
 
 export async function getAlertOr404(alertId: string): Promise<Alert> {

@@ -35,7 +35,7 @@ The backend API the frontend builds against. **Shapes are frozen**: fields may b
 | POST | `/api/alerts/:alertId/respond` | citizen | real | body `RespondRequest` → `RespondResult` |
 | GET | `/api/disputes/:caseId` | citizen | real | `Dispute` |
 
-**Footprint**: everything under one ID. The dashboard's section cards map to these keys:
+**Footprint**: everything under one ID. Values follow the sandbox: document `status` VALID / LOST / EXPIRED; lost report `status` VERIFIED / REPORTED / FORWARDED; payment `amount` is a number with `currency` (KHR). The dashboard's section cards map to these keys:
 
 | Card | Key | Notes |
 |---|---|---|
@@ -50,11 +50,11 @@ The backend API the frontend builds against. **Shapes are frozen**: fields may b
 ```json
 // Footprint (shortened)
 {
-  "person": { "id": "p-dara", "full_name": "Dara Sok", "full_name_kh": "សុខ តារា", "dob": "1998-04-02", "identity_status": "ACTIVE" },
+  "person": { "id": "p-dara", "full_name": "Dara Sok", "full_name_kh": "សុខ តារា", "dob": "1998-04-02", "identity_status": "VERIFIED" },
   "documents": [{ "id": "d-dara-1", "document_type": "NATIONAL_ID", "document_number": "010000002", "status": "LOST" }],
   "checks": [{ "id": "v-dara-1", "requesterName": "Wallet X", "requesterKind": "EWALLET", "checked_at": "2026-12-12T08:30:00.000Z",
                "face_moi_score": 0.42, "liveness_score": 0.55, "incorrect_fields": [], "simulated": false }],
-  "lostReports": [{ "id": "lr-dara-1", "document_id": "d-dara-1", "reported_at": "2026-12-06T02:00:00.000Z", "status": "OPEN" }],
+  "lostReports": [{ "id": "lr-dara-1", "document_id": "d-dara-1", "reported_at": "2026-12-06T02:00:00.000Z", "status": "REPORTED" }],
   "businesses": [{ "id": "org-dara-coffee", "legal_name": "Dara Coffee Cart", "status": "ACTIVE", "tax": { "tin": "K001-123456789", "status": "ACTIVE" } }],
   "vehicles": [{ "plate_number": "2B-5678", "status": "REGISTERED" }],
   "employment": [{ "programme_code": "NSSF", "status": "ACTIVE", "valid_until": "2027-06-30" }],
@@ -88,7 +88,7 @@ Calling the alerts route also checks for new activity. Call it on page load and 
 
 Titles you'll see: `<org> checked your reported-lost ID`, `<org> checked your ID, face match low`, `<org> checked your ID, details didn't match`, `You are listed as owner of <company>`, `<company> has no tax registration`. `detail` is one ready-to-show sentence.
 
-**Respond**: `POST /api/alerts/al-1/respond` with `{ "response": "not_me", "reason": "optional text" }` → `{ "caseId": "CT-7K2Q9X" }`; with `"me"` → `{ "caseId": null }`. Errors: 400 bad body, 404 unknown alert, 409 already answered.
+**Respond**: `POST /api/alerts/al-1/respond` with `{ "response": "not_me", "reason": "optional text" }` → `{ "caseId": "CT-7K2Q9X" }`; with `"me"` → `{ "caseId": null }`. One case per check: if two alerts are about the same check (e.g. lost ID + low face score), "not me" on the second returns the same `caseId`. Errors: 400 bad body, 404 unknown alert, 409 already answered.
 
 **Dispute** (case status page):
 
@@ -104,7 +104,7 @@ Titles you'll see: `<org> checked your reported-lost ID`, `<org> checked your ID
 }
 ```
 
-**Household member**: `{ "personId": "p-srey", "name": "Grandma Srey", "type": "GUARDIAN", "authorityStatus": "ACTIVE" }`. In family mode, call the citizen routes with that `personId`.
+**Household member**: `{ "personId": "PERSON-0001", "name": "MAO Socheata", "type": "GUARDIAN", "authorityStatus": "VERIFIED" }` (sandbox) or `{ "personId": "p-srey", "name": "Srey Mao", "type": "GUARDIAN", "authorityStatus": "ACTIVE" }` (seeded). `name` is the person's registered name, not the login-screen label. In family mode, call the citizen routes with that `personId`.
 
 ## Bank
 

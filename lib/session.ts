@@ -15,23 +15,27 @@ function secret(): Uint8Array {
   return new TextEncoder().encode(value || DEV_SECRET);
 }
 
-function cookieAttributes(maxAge: number): string {
-  const secure = process.env.NODE_ENV === "production" && process.env.INSECURE_COOKIES !== "true" ? "; Secure" : "";
-  return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+function cookieAttributes(maxAge: number, secure: boolean): string {
+  return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
+}
+
+/** Secure cookies only over https: over plain http (laptop demo, phone on the LAN) browsers would drop them. */
+export function isHttps(req: Request): boolean {
+  return new URL(req.url).protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
 }
 
 /** Set-Cookie header value carrying a signed session. */
-export async function sessionCookie(session: Session): Promise<string> {
+export async function sessionCookie(session: Session, secure = false): Promise<string> {
   const token = await new SignJWT({ session })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${MAX_AGE}s`)
     .sign(secret());
-  return `${SESSION_COOKIE}=${token}; ${cookieAttributes(MAX_AGE)}`;
+  return `${SESSION_COOKIE}=${token}; ${cookieAttributes(MAX_AGE, secure)}`;
 }
 
-export function clearSessionCookie(): string {
-  return `${SESSION_COOKIE}=; ${cookieAttributes(0)}`;
+export function clearSessionCookie(secure = false): string {
+  return `${SESSION_COOKIE}=; ${cookieAttributes(0, secure)}`;
 }
 
 function readCookie(req: Request, name: string): string | null {

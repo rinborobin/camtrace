@@ -147,7 +147,7 @@ export function DemoPanel() {
         {viewedPersonId && (
           <Button variant="primary" block pending={busy === "simulate"} disabled={busy !== null} onClick={() => void simulate()}>
             <Zap aria-hidden className="h-5 w-5" />
-            Simulate: Wallet X checks this ID
+            Simulate Wallet X check
           </Button>
         )}
         <Button

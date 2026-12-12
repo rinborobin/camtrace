@@ -153,6 +153,13 @@ export const copy = {
     tabCases: "Cases",
     tabsLabel: "Main",
     openAlertsSr: "open alerts",
+    signInIntro: "See every record under your ID across ministries, and get told the moment someone uses it.",
+    pickPerson: "Who's signing in?",
+    otherApps: "Other demo apps",
+    bankApp: "Bank app",
+    nbcApp: "NBC app",
+    language: "Language",
+    signInFailed: "Sign-in didn't work. Pick a person and try again.",
   },
   km: {
     appName: "CamTrace",
@@ -306,6 +313,13 @@ export const copy = {
     tabCases: "សំណុំរឿង",
     tabsLabel: "មឺនុយចម្បង",
     openAlertsSr: "ការជូនដំណឹងមិនទាន់ឆ្លើយ",
+    signInIntro: "មើលកំណត់ត្រាទាំងអស់ក្រោមអត្តសញ្ញាណប័ណ្ណរបស់អ្នកនៅគ្រប់ក្រសួង ហើយទទួលដំណឹងភ្លាមៗពេលមាននរណាម្នាក់ប្រើវា។",
+    pickPerson: "តើនរណាកំពុងចូល?",
+    otherApps: "កម្មវិធីសាកល្បងផ្សេងទៀត",
+    bankApp: "កម្មវិធីធនាគារ",
+    nbcApp: "កម្មវិធី NBC",
+    language: "ភាសា",
+    signInFailed: "ការចូលមិនបានសម្រេច។ សូមជ្រើសរើសម្ដងទៀត។",
   },
 } as const;
 

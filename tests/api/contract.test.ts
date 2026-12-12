@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import * as login from "@/app/api/auth/login/route";
 import * as logout from "@/app/api/auth/logout/route";
@@ -13,7 +13,10 @@ import * as signal from "@/app/api/signal/[idNumber]/route";
 import * as simulateCheck from "@/app/api/simulate/check/route";
 import * as simulateReset from "@/app/api/simulate/reset/route";
 import * as nbc from "@/app/api/nbc/summary/route";
+import { getStore } from "@/lib/store";
 import { citizen, ctx, get, post } from "../helpers/http";
+
+beforeEach(() => getStore().reset());
 
 async function ok(res: Response) {
   expect(res.status).toBe(200);
@@ -63,7 +66,7 @@ describe("API contract", () => {
   });
 
   it("GET /api/people/:personId/alerts returns alerts", async () => {
-    const body = await ok(await alerts.GET(get("/api/people/p-dara/alerts"), ctx({ personId: "p-dara" })));
+    const body = await ok(await alerts.GET(get("/api/people/p-dara/alerts", await citizen("p-dara")), ctx({ personId: "p-dara" })));
     expect(Object.keys(body[0])).toEqual(expect.arrayContaining(ALERT_KEYS));
   });
 
@@ -73,22 +76,26 @@ describe("API contract", () => {
   });
 
   it("POST /api/alerts/:alertId/respond returns a caseId for not_me and null for me", async () => {
-    const notMe = await ok(
-      await respond.POST(post("/api/alerts/al-1/respond", { response: "not_me" }), ctx({ alertId: "al-1" })),
-    );
-    expect(notMe.caseId).toMatch(/^CT-[A-Z0-9]{6}$/);
-    const itsMe = await ok(await respond.POST(post("/api/alerts/al-1/respond", { response: "me" }), ctx({ alertId: "al-1" })));
-    expect(itsMe).toEqual({ caseId: null });
+    const list = await ok(await alerts.GET(get("/api/people/p-dara/alerts", await citizen("p-dara")), ctx({ personId: "p-dara" })));
+    const reply = async (alertId: string, response: string) =>
+      ok(await respond.POST(post(`/api/alerts/${alertId}/respond`, { response }, await citizen("p-dara")), ctx({ alertId })));
+    expect((await reply(list[0].id, "not_me")).caseId).toMatch(/^CT-[A-Z0-9]{6}$/);
+    expect(await reply(list[1].id, "me")).toEqual({ caseId: null });
   });
 
   it("POST /api/alerts/:alertId/respond rejects a bad body with 400", async () => {
-    const res = await respond.POST(post("/api/alerts/al-1/respond", { response: "maybe" }), ctx({ alertId: "al-1" }));
+    const res = await respond.POST(post("/api/alerts/al-1/respond", { response: "maybe" }, await citizen("p-dara")), ctx({ alertId: "al-1" }));
     expect(res.status).toBe(400);
     expect(await res.json()).toHaveProperty("error");
   });
 
   it("GET /api/disputes/:caseId returns a dispute", async () => {
-    const body = await ok(await dispute.GET(get("/api/disputes/CT-DEMO01"), ctx({ caseId: "CT-DEMO01" })));
+    const list = await ok(await alerts.GET(get("/api/people/p-dara/alerts", await citizen("p-dara")), ctx({ personId: "p-dara" })));
+    const alertId = list[0].id;
+    const { caseId } = await ok(
+      await respond.POST(post(`/api/alerts/${alertId}/respond`, { response: "not_me" }, await citizen("p-dara")), ctx({ alertId })),
+    );
+    const body = await ok(await dispute.GET(get(`/api/disputes/${caseId}`, await citizen("p-dara")), ctx({ caseId })));
     expect(Object.keys(body)).toEqual(expect.arrayContaining(DISPUTE_KEYS));
   });
 

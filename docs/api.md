@@ -30,10 +30,10 @@ The backend API the frontend builds against. **Shapes are frozen**: fields may b
 | Method | Route | Auth | State | Response |
 |---|---|---|---|---|
 | GET | `/api/footprint/:personId` | citizen | real | `Footprint` |
-| GET | `/api/people/:personId/alerts` | citizen | stub | `Alert[]`, newest first |
+| GET | `/api/people/:personId/alerts` | citizen | real | `Alert[]`, newest first |
 | GET | `/api/people/:personId/household` | citizen (self) | real | `HouseholdMember[]`: people this user can watch in family mode |
-| POST | `/api/alerts/:alertId/respond` | citizen | stub | body `RespondRequest` → `RespondResult` |
-| GET | `/api/disputes/:caseId` | citizen | stub | `Dispute` |
+| POST | `/api/alerts/:alertId/respond` | citizen | real | body `RespondRequest` → `RespondResult` |
+| GET | `/api/disputes/:caseId` | citizen | real | `Dispute` |
 
 **Footprint**: everything under one ID. The dashboard's section cards map to these keys:
 
@@ -84,7 +84,9 @@ The backend API the frontend builds against. **Shapes are frozen**: fields may b
 }
 ```
 
-Calling the alerts route also checks for new activity. Call it on page load and every 60 seconds.
+Calling the alerts route also checks for new activity. Call it on page load and every 60 seconds. A guardian in family mode can read and answer alerts for the person they look after.
+
+Titles you'll see: `<org> checked your reported-lost ID`, `<org> checked your ID, face match low`, `<org> checked your ID, details didn't match`, `You are listed as owner of <company>`, `<company> has no tax registration`. `detail` is one ready-to-show sentence.
 
 **Respond**: `POST /api/alerts/al-1/respond` with `{ "response": "not_me", "reason": "optional text" }` → `{ "caseId": "CT-7K2Q9X" }`; with `"me"` → `{ "caseId": null }`. Errors: 400 bad body, 404 unknown alert, 409 already answered.
 

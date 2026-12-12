@@ -9,14 +9,14 @@ The backend API the frontend builds against. **Shapes are frozen**: fields may b
 
 ## Auth (mock CamDigiKey)
 
-From V1, routes marked **citizen** need a logged-in citizen who is the person in the URL, or a household member with active authority over them (family mode). Otherwise: 401 (not logged in) or 403 (not allowed).
+**Log in first.** Routes marked **citizen** need a logged-in citizen who is the person in the URL, or their verified PARENT / GUARDIAN (family mode). Otherwise: 401 (not logged in) or 403 (not allowed). The login screen calls `GET /api/demo-people`, then `POST /api/auth/login`; the browser keeps the cookie, so later `fetch("/api/...")` calls just work. On a 401, send the user back to the login screen.
 
 | Method | Route | State | Request | Response |
 |---|---|---|---|---|
-| POST | `/api/auth/login` | stub | `LoginRequest`: `{ "role": "citizen", "personId": "p-dara" }` or `{ "role": "bank" }` or `{ "role": "nbc" }` | `Session` (V1: also sets the session cookie) |
-| POST | `/api/auth/logout` | stub | — | `{ "ok": true }` |
-| GET | `/api/auth/me` | stub | — | `Session`, or 401 when logged out |
-| GET | `/api/demo-people` | stub | — | `DemoPerson[]`: who to show on the login screen |
+| POST | `/api/auth/login` | real | `LoginRequest`: `{ "role": "citizen", "personId": "PERSON-0001" }` or `{ "role": "bank" }` or `{ "role": "nbc" }` | `Session` + sets the `camtrace_session` cookie (8 h). 404 if the citizen isn't in `/api/demo-people` |
+| POST | `/api/auth/logout` | real | — | `{ "ok": true }`, clears the cookie |
+| GET | `/api/auth/me` | real | — | `Session`, or 401 when logged out |
+| GET | `/api/demo-people` | real | — | `DemoPerson[]`: who to show on the login screen |
 
 ```json
 // Session
@@ -29,9 +29,9 @@ From V1, routes marked **citizen** need a logged-in citizen who is the person in
 
 | Method | Route | Auth | State | Response |
 |---|---|---|---|---|
-| GET | `/api/footprint/:personId` | citizen | stub | `Footprint` |
+| GET | `/api/footprint/:personId` | citizen | real | `Footprint` |
 | GET | `/api/people/:personId/alerts` | citizen | stub | `Alert[]`, newest first |
-| GET | `/api/people/:personId/household` | citizen (self) | stub | `HouseholdMember[]`: people this user can watch in family mode |
+| GET | `/api/people/:personId/household` | citizen (self) | real | `HouseholdMember[]`: people this user can watch in family mode |
 | POST | `/api/alerts/:alertId/respond` | citizen | stub | body `RespondRequest` → `RespondResult` |
 | GET | `/api/disputes/:caseId` | citizen | stub | `Dispute` |
 
@@ -140,4 +140,9 @@ The *Simulate bank check* button calls `simulate/check`, then the alerts page sh
 | `p-srey` | Grandma Srey | Company she never registered, no tax registration |
 | `p-rithy` | Rithy | Srey's grandson; logs in and watches her in family mode |
 
-Sandbox people are added to `/api/demo-people` in V1.
+**Which people appear** depends on the server:
+
+- **Online** (`USE_MOCK=false` and a CamDX token): real sandbox people PERSON-0001 MAO Socheata (lost-ID story), PERSON-0055 KEO Ratanak (her guardian, family mode), PERSON-0002 KEO Sophea (clean), PERSON-0006 LY Sreymom (date of birth didn't match), plus seeded `p-srey` and `p-rithy`.
+- **Offline** (`USE_MOCK=true`, or no token, e.g. on frontend laptops): seeded `p-dara`, `p-sokha`, `p-srey`, `p-rithy`. Same screens, no network needed.
+
+Always build the login screen from `/api/demo-people`; never hard-code IDs.

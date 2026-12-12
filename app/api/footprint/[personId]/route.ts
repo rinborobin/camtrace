@@ -1,6 +1,13 @@
-import { fixtureFootprint } from "@/lib/fixtures";
+import { buildFootprint } from "@/lib/footprint";
+import { NotFoundError, withErrors } from "@/lib/http";
+import { requireCitizenAccess } from "@/lib/session";
 
-// V0 stub: always Dara's footprint. V1 fetches live from CamDX (or mock data for p-* people).
-export async function GET(_req: Request, _ctx: RouteContext<"/api/footprint/[personId]">) {
-  return Response.json(fixtureFootprint);
+export async function GET(req: Request, ctx: RouteContext<"/api/footprint/[personId]">) {
+  return withErrors(async () => {
+    const { personId } = await ctx.params;
+    await requireCitizenAccess(req, personId);
+    const footprint = await buildFootprint(personId);
+    if (!footprint) throw new NotFoundError("Person not found");
+    return Response.json(footprint);
+  });
 }

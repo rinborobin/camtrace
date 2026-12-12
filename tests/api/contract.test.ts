@@ -13,24 +13,7 @@ import * as signal from "@/app/api/signal/[idNumber]/route";
 import * as simulateCheck from "@/app/api/simulate/check/route";
 import * as simulateReset from "@/app/api/simulate/reset/route";
 import * as nbc from "@/app/api/nbc/summary/route";
-
-const BASE = "http://localhost:3000";
-
-function get(path: string) {
-  return new Request(BASE + path);
-}
-
-function post(path: string, body: unknown) {
-  return new Request(BASE + path, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
-function ctx<T extends Record<string, string>>(params: T) {
-  return { params: Promise.resolve(params) };
-}
+import { citizen, ctx, get, post } from "../helpers/http";
 
 async function ok(res: Response) {
   expect(res.status).toBe(200);
@@ -51,7 +34,7 @@ const FOOTPRINT_KEYS = [
 const ALERT_KEYS = ["id", "personId", "key", "rule", "level", "title", "detail", "recordRef", "createdAt", "response", "caseId"];
 const DISPUTE_KEYS = ["caseId", "personId", "alertId", "recordRef", "requesterName", "reason", "routedTo", "status", "createdAt", "history"];
 
-describe("API contract (V0 stubs)", () => {
+describe("API contract", () => {
   it("POST /api/auth/login returns a session", async () => {
     const body = await ok(await login.POST(post("/api/auth/login", { role: "citizen", personId: "p-dara" })));
     expect(body).toEqual({ role: "citizen", personId: "p-dara" });
@@ -62,7 +45,7 @@ describe("API contract (V0 stubs)", () => {
   });
 
   it("GET /api/auth/me returns a session", async () => {
-    const body = await ok(await me.GET(get("/api/auth/me")));
+    const body = await ok(await me.GET(get("/api/auth/me", await citizen("p-dara"))));
     expect(["citizen", "bank", "nbc"]).toContain(body.role);
   });
 
@@ -73,7 +56,7 @@ describe("API contract (V0 stubs)", () => {
   });
 
   it("GET /api/footprint/:personId returns every section", async () => {
-    const body = await ok(await footprint.GET(get("/api/footprint/p-dara"), ctx({ personId: "p-dara" })));
+    const body = await ok(await footprint.GET(get("/api/footprint/p-dara", await citizen("p-dara")), ctx({ personId: "p-dara" })));
     expect(Object.keys(body)).toEqual(expect.arrayContaining(FOOTPRINT_KEYS));
     expect(Object.keys(body.checks[0])).toEqual(expect.arrayContaining(["requesterName", "requesterKind", "simulated"]));
     expect(body.businesses).toBeInstanceOf(Array);
@@ -85,7 +68,7 @@ describe("API contract (V0 stubs)", () => {
   });
 
   it("GET /api/people/:personId/household returns members", async () => {
-    const body = await ok(await household.GET(get("/api/people/p-rithy/household"), ctx({ personId: "p-rithy" })));
+    const body = await ok(await household.GET(get("/api/people/p-rithy/household", await citizen("p-rithy")), ctx({ personId: "p-rithy" })));
     expect(Object.keys(body[0])).toEqual(expect.arrayContaining(["personId", "name", "type", "authorityStatus"]));
   });
 

@@ -1,6 +1,7 @@
-import { fixtureDemoPeople } from "@/lib/fixtures";
+import { listDemoPeople } from "@/lib/demo-people";
 
-// V0 stub. V1 adds the sandbox people.
-export async function GET(_req: Request) {
-  return Response.json(fixtureDemoPeople);
+export async function GET(req: Request) {
+  // Reading the request keeps this route dynamic (Cache Components would otherwise prerender it at build time).
+  void req.headers;
+  return Response.json(listDemoPeople());
 }

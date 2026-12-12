@@ -37,7 +37,7 @@ cp .env.example .env.local   # then fill in the values (.env also works)
 npm run dev                  # http://localhost:3000
 ```
 
-With `USE_MOCK=true` (the default) the app runs on seeded demo data and needs no CamDX token.
+With `USE_MOCK=true` (the default) the app runs offline on seeded demo people and needs no CamDX token. On the demo laptop set `USE_MOCK=false` to use real sandbox people. Check the sandbox with `npm run sandbox:smoke -- PERSON-0001`.
 
 The app is already scaffolded (Next.js 16.5, App Router, Tailwind): just `npm install`. Run the tests with `npm test`.
 
@@ -98,7 +98,9 @@ Copy `.env.example` to `.env.local` and fill it in. Get the sandbox URL and toke
 |---|---|---|
 | `CAMDX_BASE_URL` | when `USE_MOCK=false` | CamDX sandbox base URL |
 | `CAMDX_TOKEN` | when `USE_MOCK=false` | `camdx_...` Bearer token. Server only: never prefix it with `NEXT_PUBLIC_` |
-| `USE_MOCK` | yes | `true` = seeded demo data; `false` = real sandbox where data exists |
+| `USE_MOCK` | yes | `true` = offline, seeded people only; `false` = real sandbox people (seeded Srey/Rithy stay) |
+| `SESSION_SECRET` | on the demo laptop | Signs the login cookie; any long random string |
+| `DATABASE_PATH` | no | SQLite file, default `data/camtrace.db` |
 | `TELEGRAM_BOT_TOKEN` | no | For Telegram alerts |
 
 ---

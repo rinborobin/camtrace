@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local tooling scratch space (git-ignored).
+    ".superpowers/**",
   ]),
 ]);
 

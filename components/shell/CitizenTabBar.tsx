@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, FolderOpen, House, Users } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
-import { loadCitizen, personIdFromPath } from "@/lib/ui/demo-nav";
+import { personIdFromPath } from "@/lib/ui/demo-nav";
 import { useSession } from "./use-session";
 
 interface CitizenTabBarProps {
@@ -16,11 +16,8 @@ function TabBarInner({ openAlertCount = 0 }: CitizenTabBarProps) {
   const pathname = usePathname();
   const { strings } = useLanguage();
   const { session } = useSession(pathname);
-  const me =
-    (session?.role === "citizen" ? session.personId : null) ??
-    loadCitizen()?.signedInPersonId ??
-    personIdFromPath(pathname) ??
-    "";
+  // Session first (fetched after mount, so server and first client render agree), then the route.
+  const me = (session?.role === "citizen" ? session.personId : null) ?? personIdFromPath(pathname) ?? "";
   const id = encodeURIComponent(me);
   const home = `/dashboard/${id}`;
   const viewingOther = pathname.startsWith("/dashboard/") && pathname !== home;

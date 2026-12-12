@@ -147,6 +147,12 @@ export const copy = {
     loading: "Loading",
     tryAgain: "Try again",
     errorTitle: "Couldn't load this screen",
+    tabHome: "Home",
+    tabAlerts: "Alerts",
+    tabFamily: "Family",
+    tabCases: "Cases",
+    tabsLabel: "Main",
+    openAlertsSr: "open alerts",
   },
   km: {
     appName: "CamTrace",
@@ -294,6 +300,12 @@ export const copy = {
     loading: "កំពុងផ្ទុក",
     tryAgain: "ព្យាយាមម្ដងទៀត",
     errorTitle: "មិនអាចផ្ទុកទំព័រនេះបានទេ",
+    tabHome: "ទំព័រដើម",
+    tabAlerts: "ការជូនដំណឹង",
+    tabFamily: "គ្រួសារ",
+    tabCases: "សំណុំរឿង",
+    tabsLabel: "មឺនុយចម្បង",
+    openAlertsSr: "ការជូនដំណឹងមិនទាន់ឆ្លើយ",
   },
 } as const;
 

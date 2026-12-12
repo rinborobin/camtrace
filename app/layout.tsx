@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Next, Kantumruy_Pro } from "next/font/google";
 import { LanguageProvider } from "@/components/LanguageProvider";
+import { DeviceStage } from "@/components/shell/DeviceStage";
 import "./globals.css";
 
 const atkinson = Atkinson_Hyperlegible_Next({
@@ -38,7 +39,9 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${atkinson.variable} ${kantumruy.variable}`}>
       <body className="min-h-dvh bg-paper text-ink antialiased">
-        <LanguageProvider>{children}</LanguageProvider>
+        <LanguageProvider>
+          <DeviceStage>{children}</DeviceStage>
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as login from "@/app/api/auth/login/route";
 import * as logout from "@/app/api/auth/logout/route";
@@ -17,6 +17,7 @@ import { getStore } from "@/lib/store";
 import { citizen, cookieFor, ctx, get, post } from "../helpers/http";
 
 beforeEach(() => getStore().reset());
+afterEach(() => vi.unstubAllEnvs());
 
 async function ok(res: Response) {
   expect(res.status).toBe(200);
@@ -108,7 +109,7 @@ describe("API contract", () => {
   it("POST /api/simulate/check returns the check and new alerts", async () => {
     const body = await ok(
       await simulateCheck.POST(
-        post("/api/simulate/check", { personId: "p-dara", requesterId: "org-wallet-x", faceScore: 0.42 }),
+        post("/api/simulate/check", { personId: "p-dara", requesterId: "org-wallet-x", faceScore: 0.42 }, await citizen("p-dara")),
       ),
     );
     expect(body.check.simulated).toBe(true);
@@ -116,6 +117,7 @@ describe("API contract", () => {
   });
 
   it("POST /api/simulate/reset returns ok", async () => {
+    vi.stubEnv("ALLOW_DEMO_RESET", "true");
     expect(await ok(await simulateReset.POST(post("/api/simulate/reset", {})))).toEqual({ ok: true });
   });
 

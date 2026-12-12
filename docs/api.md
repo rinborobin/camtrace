@@ -110,9 +110,13 @@ Titles you'll see: `<org> checked your reported-lost ID`, `<org> checked your ID
 
 | Method | Route | Auth | State | Response |
 |---|---|---|---|---|
-| GET | `/api/signal/:idNumber` | bank session, or header `x-api-key` | stub | `Signal` |
+| GET | `/api/signal/:idNumber` | bank session, or header `x-api-key` | real | `Signal` |
 
-`{ "status": "DISPUTED", "since": "2026-12-12T08:35:00.000Z" }`. `status` is `CLEAR`, `DISPUTED` or `LOST`; `since` is missing for `CLEAR`. No personal data is ever returned. An unknown ID number returns `CLEAR`.
+`{ "status": "DISPUTED", "since": "2026-12-12T08:35:00.000Z" }`. `status` is `CLEAR`, `DISPUTED` or `LOST`; `since` is missing for `CLEAR`. No personal data is ever returned. An unknown ID number returns `CLEAR`. Errors: 401 no credentials, 403 logged in but not as a bank, 400 ID number over 64 characters.
+
+The bank screen logs in with `{ "role": "bank" }` and then calls the route with the cookie. Bank systems send `x-api-key` instead (keys in the server's `BANK_API_KEYS`). Every check is logged with the ID number hashed.
+
+ID numbers to try: sandbox `DOC-0001` (MAO Socheata: LOST, then DISPUTED after her "not me"), `DOC-0002` (KEO Sophea: CLEAR). Offline: `010000002` (Dara), `010000001` (Sokha).
 
 Bank screen suggestion: an input for the ID number, a *Check* button, and a big coloured result: green CLEAR (*proceed*), orange LOST (*verify in person*), red DISPUTED (*stop: owner reported misuse*).
 
@@ -120,8 +124,8 @@ Bank screen suggestion: an input for the ID number, a *Check* button, and a big 
 
 | Method | Route | State | Request | Response |
 |---|---|---|---|---|
-| POST | `/api/simulate/check` | stub | `{ "personId": "p-dara", "requesterId": "org-wallet-x", "faceScore": 0.42 }` | `SimulateCheckResult`: `{ check, newAlerts }` |
-| POST | `/api/simulate/reset` | stub | — | `{ "ok": true }` (V3: only works when the server has `ALLOW_DEMO_RESET=true`) |
+| POST | `/api/simulate/check` | real | `{ "personId": "PERSON-0001", "requesterId": "org-wallet-x", "faceScore": 0.42 }` (any logged-in user) | `SimulateCheckResult`: `{ check, newAlerts }`; `newAlerts` are the alerts this check caused |
+| POST | `/api/simulate/reset` | real | — | `{ "ok": true }`; 403 unless the server has `ALLOW_DEMO_RESET=true`. Wipes alerts, cases and simulated checks: use between rehearsals |
 
 The *Simulate bank check* button calls `simulate/check`, then the alerts page shows `newAlerts` straight away. Requesters for the demo: `org-wallet-x` (Wallet X, e-wallet) and `org-angkor-bank` (Angkor Demo Bank).
 

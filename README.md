@@ -37,6 +37,8 @@ cp .env.example .env.local   # then fill in the values (.env also works)
 npm run dev                  # http://localhost:3000
 ```
 
+**For the live demo** run the production build on one laptop: `npm run build && npm start`. Reset between rehearsals with `curl -X POST localhost:3000/api/simulate/reset` (needs `ALLOW_DEMO_RESET=true`).
+
 With `USE_MOCK=true` (the default) the app runs offline on seeded demo people and needs no CamDX token. On the demo laptop set `USE_MOCK=false` to use real sandbox people. Check the sandbox with `npm run sandbox:smoke -- PERSON-0001`.
 
 The app is already scaffolded (Next.js 16.5, App Router, Tailwind): just `npm install`. Run the tests with `npm test`.
@@ -101,6 +103,8 @@ Copy `.env.example` to `.env.local` and fill it in. Get the sandbox URL and toke
 | `USE_MOCK` | yes | `true` = offline, seeded people only; `false` = real sandbox people (seeded Srey/Rithy stay) |
 | `SESSION_SECRET` | on the demo laptop | Signs the login cookie; any long random string |
 | `DATABASE_PATH` | no | SQLite file, default `data/camtrace.db` |
+| `BANK_API_KEYS` | for bank systems | `key:Institution,key2:Institution 2`; the bank screen logs in instead |
+| `ALLOW_DEMO_RESET` | on the demo laptop | `true` enables `POST /api/simulate/reset` |
 | `TELEGRAM_BOT_TOKEN` | no | For Telegram alerts |
 
 ---

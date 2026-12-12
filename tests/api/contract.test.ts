@@ -122,7 +122,7 @@ describe("API contract", () => {
   });
 
   it("GET /api/nbc/summary returns rows", async () => {
-    const body = await ok(await nbc.GET(get("/api/nbc/summary")));
+    const body = await ok(await nbc.GET(get("/api/nbc/summary", { cookie: await cookieFor({ role: "nbc" }) })));
     expect(Object.keys(body[0])).toEqual(expect.arrayContaining(["institution", "checks", "disputes", "disputeRate"]));
   });
 });

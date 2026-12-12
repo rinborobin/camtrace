@@ -2,6 +2,7 @@ import { now } from "@/lib/clock";
 import { buildFootprint } from "@/lib/footprint";
 import { runRules } from "@/lib/rules";
 import { getStore } from "@/lib/store";
+import { notify } from "@/lib/telegram";
 import type { Alert } from "@/lib/types";
 
 /**
@@ -12,5 +13,6 @@ export async function refreshAlerts(personId: string): Promise<{ alerts: Alert[]
   const footprint = await buildFootprint(personId);
   if (!footprint) return null;
   const { all, created } = await getStore().upsertAlerts(personId, runRules(footprint, now()));
+  await Promise.all(created.map((a) => notify(footprint.person.full_name, a))); // notify() never throws
   return { alerts: all, created };
 }

@@ -47,8 +47,8 @@ describe("SqliteStore alerts", () => {
   it("records a response and its dispute once; a second response is refused", async () => {
     const store = getStore();
     const { created } = await store.upsertAlerts("p-dara", [hit("v1")]);
-    expect(await store.recordResponse(created[0].id, "not_me", dispute(created[0].id))).toBe(true);
-    expect(await store.recordResponse(created[0].id, "not_me", dispute(created[0].id, "CT-BBBBBB"))).toBe(false);
+    expect(await store.recordResponse(created[0].id, "not_me", "CT-AAAAAA", dispute(created[0].id))).toBe(true);
+    expect(await store.recordResponse(created[0].id, "not_me", "CT-BBBBBB", dispute(created[0].id, "CT-BBBBBB"))).toBe(false);
     expect(await store.getAlert(created[0].id)).toMatchObject({ response: "not_me", caseId: "CT-AAAAAA" });
     expect(await store.allDisputes()).toHaveLength(1);
     expect(await store.getDispute("CT-AAAAAA")).toMatchObject({ routedTo: ["MOI", "NBC"], history: [{ status: "RECEIVED" }] });
@@ -57,7 +57,7 @@ describe("SqliteStore alerts", () => {
   it("records 'me' with no dispute", async () => {
     const store = getStore();
     const { created } = await store.upsertAlerts("p-dara", [hit("v1")]);
-    expect(await store.recordResponse(created[0].id, "me", null)).toBe(true);
+    expect(await store.recordResponse(created[0].id, "me", null, null)).toBe(true);
     expect(await store.getAlert(created[0].id)).toMatchObject({ response: "me", caseId: null });
     expect(await store.disputesForPerson("p-dara")).toEqual([]);
   });

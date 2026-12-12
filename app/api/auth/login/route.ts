@@ -1,6 +1,6 @@
 import { isDemoPerson } from "@/lib/demo-people";
 import { BadRequestError, isObject, NotFoundError, readJson, withErrors } from "@/lib/http";
-import { sessionCookie } from "@/lib/session";
+import { isHttps, sessionCookie } from "@/lib/session";
 import type { Session } from "@/lib/types";
 
 /** Mock CamDigiKey login: pick a demo citizen, or the bank or NBC role. Sets the session cookie. */
@@ -19,6 +19,6 @@ export async function POST(req: Request) {
     } else {
       throw new BadRequestError('role must be "citizen" (with personId), "bank" or "nbc"');
     }
-    return Response.json(session, { headers: { "set-cookie": await sessionCookie(session) } });
+    return Response.json(session, { headers: { "set-cookie": await sessionCookie(session, isHttps(req)) } });
   });
 }

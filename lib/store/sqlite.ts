@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { now } from "@/lib/clock";
 import { SCHEMA, SCHEMA_V2 } from "@/lib/store/schema";
 import type { SignalCheckRow, Store } from "@/lib/store/types";
-import type { Alert, AlertResponse, Dispute, RuleHit, SignalStatus, Verification } from "@/lib/types";
+import type { Alert, AlertResponse, Dispute, RecordRef, RuleHit, SignalStatus, Verification } from "@/lib/types";
 
 const TABLES = ["enrollments", "simulated_checks", "alerts", "disputes", "signal_checks"];
 
@@ -142,11 +142,11 @@ export class SqliteStore implements Store {
     return row ? toAlert(row) : null;
   }
 
-  async recordResponse(alertId: string, response: AlertResponse, dispute: Dispute | null) {
+  async recordResponse(alertId: string, response: AlertResponse, caseId: string | null, dispute: Dispute | null) {
     return this.transaction(() => {
       const res = this.db
         .prepare("update alerts set response = ?, case_id = ? where id = ? and response is null")
-        .run(response, dispute?.caseId ?? null, alertId);
+        .run(response, caseId, alertId);
       if (Number(res.changes) === 0) return false;
       if (dispute) {
         this.db
@@ -170,6 +170,13 @@ export class SqliteStore implements Store {
       }
       return true;
     });
+  }
+
+  async disputeForRecord(personId: string, ref: RecordRef) {
+    const row = this.db
+      .prepare("select * from disputes where person_id = ? and record_type = ? and record_id = ? order by created_at limit 1")
+      .get(personId, ref.type, ref.id) as DisputeRow | undefined;
+    return row ? toDispute(row) : null;
   }
 
   async getDispute(caseId: string) {

@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { OFFLINE_PEOPLE, SANDBOX_PEOPLE, SEEDED_PEOPLE } from "@/lib/demo-people";
+import { UpstreamError } from "@/lib/http";
 import { getDataSource, usingCamdx } from "@/lib/source-select";
 import { getStore } from "@/lib/store";
 import type { IdentityDocument, Signal } from "@/lib/types";
@@ -15,17 +16,23 @@ async function candidates(): Promise<string[]> {
   return [...new Set([...(await getStore().enrolled()), ...demo])];
 }
 
+/**
+ * Find the document with this number among all candidates (in parallel).
+ * If it isn't found and any candidate couldn't be checked, throw 502: answering CLEAR
+ * would tell a bank to proceed on an ID we simply couldn't see.
+ */
 async function findDocument(idNumber: string): Promise<IdentityDocument | null> {
   const wanted = normaliseIdNumber(idNumber);
-  for (const personId of await candidates()) {
-    let docs: IdentityDocument[];
-    try {
-      docs = await getDataSource(personId).getDocuments(personId);
-    } catch {
-      continue; // one unreachable person must not fail the bank's check
-    }
-    const doc = docs.find((d) => normaliseIdNumber(d.document_number) === wanted);
+  const results = await Promise.allSettled(
+    (await candidates()).map((personId) => getDataSource(personId).getDocuments(personId)),
+  );
+  for (const r of results) {
+    if (r.status !== "fulfilled") continue;
+    const doc = r.value.find((d) => normaliseIdNumber(d.document_number) === wanted);
     if (doc) return doc;
+  }
+  if (results.some((r) => r.status === "rejected")) {
+    throw new UpstreamError("Couldn't reach every record source; try the check again");
   }
   return null;
 }

@@ -63,7 +63,12 @@ async function request(path: string, query?: Record<string, string>): Promise<un
   }
   if (res.status === 404) return null;
   if (!res.ok) throw new CamdxError(res.status, `CamDX returned ${res.status} for ${path}`);
-  const data: unknown = await res.json();
+  let data: unknown;
+  try {
+    data = await res.json(); // can time out or be a non-JSON page (proxy, captive portal)
+  } catch {
+    throw new CamdxError(res.status, `CamDX sent an unreadable response for ${path}`);
+  }
   cache.set(url, { at: Date.now(), data });
   return data;
 }

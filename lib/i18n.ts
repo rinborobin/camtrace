@@ -216,6 +216,11 @@ export const copy = {
     nbcAppName: "NBC monitor",
     byInstitution: "By institution",
     nbcEmpty: "No ID checks recorded yet. Checks appear here as banks and e-wallets run them.",
+    answered: "Answered",
+    answeredMe: "You said this was you",
+    answeredNotMe: "You reported this",
+    alertsEmpty: "No alerts. We'll tell you the moment someone uses your ID.",
+    casesEmpty: "No cases. If you tap \"This was not me\" on an alert, the case appears here.",
   },
   km: {
     appName: "CamTrace",
@@ -432,6 +437,11 @@ export const copy = {
     nbcAppName: "ការតាមដាន NBC",
     byInstitution: "តាមគ្រឹះស្ថាន",
     nbcEmpty: "មិនទាន់មានការផ្ទៀងផ្ទាត់នៅឡើយទេ។",
+    answered: "បានឆ្លើយ",
+    answeredMe: "អ្នកបាននិយាយថាជាអ្នក",
+    answeredNotMe: "អ្នកបានរាយការណ៍",
+    alertsEmpty: "គ្មានការជូនដំណឹង។ យើងនឹងប្រាប់អ្នកភ្លាមៗពេលមាននរណាម្នាក់ប្រើអត្តសញ្ញាណប័ណ្ណរបស់អ្នក។",
+    casesEmpty: "គ្មានសំណុំរឿង។ ប្រសិនបើអ្នកចុច \"នេះមិនមែនជាខ្ញុំ\" លើការជូនដំណឹង សំណុំរឿងនឹងបង្ហាញនៅទីនេះ។",
   },
 } as const;
 

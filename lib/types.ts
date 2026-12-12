@@ -85,6 +85,7 @@ export type PaymentStatus = {
   person_id: string;
   status: "PAID" | "PENDING" | "FAILED";
   amount: number;
+  currency?: string;
 };
 
 export type ServiceApplication = {

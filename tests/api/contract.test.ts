@@ -14,7 +14,7 @@ import * as simulateCheck from "@/app/api/simulate/check/route";
 import * as simulateReset from "@/app/api/simulate/reset/route";
 import * as nbc from "@/app/api/nbc/summary/route";
 import { getStore } from "@/lib/store";
-import { citizen, ctx, get, post } from "../helpers/http";
+import { citizen, cookieFor, ctx, get, post } from "../helpers/http";
 
 beforeEach(() => getStore().reset());
 
@@ -100,7 +100,7 @@ describe("API contract", () => {
   });
 
   it("GET /api/signal/:idNumber returns only status and since", async () => {
-    const body = await ok(await signal.GET(get("/api/signal/010000002"), ctx({ idNumber: "010000002" })));
+    const body = await ok(await signal.GET(get("/api/signal/010000002", { cookie: await cookieFor({ role: "bank", institution: "Demo Bank" }) }), ctx({ idNumber: "010000002" })));
     expect(["CLEAR", "DISPUTED", "LOST"]).toContain(body.status);
     expect(Object.keys(body).every((k) => k === "status" || k === "since")).toBe(true);
   });

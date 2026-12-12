@@ -126,19 +126,9 @@ Seeded demo people, one per demo path:
 
 ## Backend API
 
-This is the contract between backend and frontend. Backend ships `/api/footprint` with mock data first so the frontend isn't blocked.
+The full contract between backend and frontend is in **[docs/api.md](docs/api.md)**, with shared types in [`lib/types.ts`](lib/types.ts). Every route already answers with sample data (marked `stub`), so the frontend can build every screen now; each route switches to real data in a later milestone without changing its shape.
 
-| Method | Route | Returns |
-|---|---|---|
-| GET | `/api/footprint/:personId` | `{ person, documents[], checks[], lostReports[], businesses[], vehicles[], employment[], applications[] }` |
-| GET | `/api/people/:personId/alerts` | `[{ id, rule, level, title, detail, recordRef, createdAt, response }]` |
-| POST | `/api/alerts/:alertId/respond` | body `{ response: "me" \| "not_me", reason? }` → `{ caseId? }` |
-| GET | `/api/disputes/:caseId` | `{ caseId, routedTo, status, history[] }` |
-| GET | `/api/signal/:idNumber` | `{ status: "CLEAR" \| "DISPUTED" \| "LOST", since? }` |
-| POST | `/api/simulate/check` | body `{ personId, requesterId, faceScore }` → creates a check and runs the rules |
-| GET | `/api/nbc/summary` | `[{ institution, checks, disputes, disputeRate }]` |
-
-If you change a route or response shape, update this table and [CamTrace.md §12.5](CamTrace.md#12-development-guide) in the same PR.
+If you change a route or response shape, update `docs/api.md` and `lib/types.ts` in the same PR and tell the frontend team.
 
 ---
 

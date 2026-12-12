@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useState } from "react";
+import React, { Suspense, useCallback, useLayoutEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AlertTriangle, BellOff, CheckCircle2, ShieldAlert } from "lucide-react";
 import type { Alert } from "@/lib/types";
@@ -24,6 +24,9 @@ function AlertsContent() {
   const personId = decodeURIComponent(params?.personId ?? "");
   const { lang, strings } = useLanguage();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Next keeps this screen alive (hidden) after navigating away; close the alert sheet
+  // when it hides so coming back shows the screen, not a stale sheet.
+  useLayoutEffect(() => () => setSelectedId(null), []);
 
   const loader = useCallback(
     () =>

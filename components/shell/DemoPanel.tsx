@@ -52,14 +52,20 @@ export function DemoPanel() {
   };
 
   const switchTo = async (target: AppKind) => {
-    if (target === current) return;
+    // Tapping the current app re-runs its login: recovers a screen left on another role's session.
     setBusy("switch");
     setMessage(null);
-    rememberCitizen();
-    const plan = planSwitch(target, loadCitizen());
+    if (target !== current) rememberCitizen();
+    const saved = loadCitizen();
+    const stay = target === current && target === "citizen" && saved;
+    const plan = planSwitch(target, stay ? { ...saved, path: pathname } : saved);
     try {
       if (plan.login) await loginSession(plan.login);
-      router.push(plan.href);
+      if (plan.href === pathname) {
+        window.dispatchEvent(new Event(DEMO_REFRESH_EVENT));
+      } else {
+        router.push(plan.href);
+      }
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Couldn't switch app.");
     } finally {

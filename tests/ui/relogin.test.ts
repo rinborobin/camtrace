@@ -70,3 +70,21 @@ test("ApiRequestError is still an Error with the server message", () => {
   expect(e.message).toBe("Nope");
   expect(e.status).toBe(403);
 });
+
+test("403 (signed in as the wrong role) also triggers one relogin then retry", async () => {
+  let calls = 0;
+  let relogins = 0;
+  const result = await retryAfterRelogin(
+    async () => {
+      calls++;
+      if (calls === 1) throw new ApiRequestError("Citizens only", 403);
+      return "ok";
+    },
+    async () => {
+      relogins++;
+      return true;
+    },
+  );
+  expect(result).toBe("ok");
+  expect(relogins).toBe(1);
+});

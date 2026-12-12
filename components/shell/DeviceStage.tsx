@@ -10,7 +10,7 @@ import { DemoPanel } from "./DemoPanel";
  */
 export function DeviceStage({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh sm:flex sm:items-center sm:justify-center sm:gap-10 sm:bg-stage sm:px-6 sm:py-6">
+    <div className="min-h-dvh sm:flex sm:flex-wrap sm:content-center sm:items-center sm:justify-center-safe sm:gap-10 sm:bg-stage sm:px-6 sm:py-6">
       <div className="relative min-h-dvh w-full bg-paper sm:flex sm:h-[min(844px,calc(100dvh-3rem))] sm:min-h-0 sm:w-[390px] sm:shrink-0 sm:flex-col sm:overflow-hidden sm:rounded-frame sm:border-[10px] sm:border-ink sm:shadow-lift sm:[transform:translateZ(0)]">
         <StatusBar />
         <div

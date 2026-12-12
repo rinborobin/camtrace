@@ -1,4 +1,5 @@
-import { ApiRequestError } from "@/lib/api";
+import { ApiRequestError, loginSession } from "@/lib/api";
+import { loadCitizen } from "@/lib/ui/demo-nav";
 
 /** Runs fn; on a 401, signs the citizen back in once and retries once. */
 export async function retryAfterRelogin<T>(
@@ -12,4 +13,12 @@ export async function retryAfterRelogin<T>(
     if (!(await relogin())) throw err;
     return fn();
   }
+}
+
+/** Signs the last signed-in citizen back in (after Bank/NBC took over the session). */
+export async function reloginSavedCitizen(): Promise<boolean> {
+  const saved = loadCitizen();
+  if (!saved) return false;
+  await loginSession({ role: "citizen", personId: saved.signedInPersonId });
+  return true;
 }

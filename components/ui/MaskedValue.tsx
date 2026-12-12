@@ -16,7 +16,7 @@ export function MaskedValue({
   const { strings } = useLanguage();
 
   return (
-    <span className={`inline-flex items-center gap-1.5 font-mono ${className}`}>
+    <span className={`tabular inline-flex items-center gap-1.5 ${className}`}>
       <span>{revealed ? value : maskDocumentNumber(value)}</span>
       <button
         type="button"
@@ -24,11 +24,11 @@ export function MaskedValue({
           e.stopPropagation();
           setRevealed((prev) => !prev);
         }}
-        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-sans text-[11px] font-medium text-teal-700 hover:bg-teal-50"
+        className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-caption font-semibold tracking-normal text-royal hover:bg-royal-50"
         aria-label={revealed ? strings.hideId : strings.revealId}
       >
-        {revealed ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-        <span className="sr-only sm:not-sr-only">
+        {revealed ? <EyeOff aria-hidden className="h-3.5 w-3.5" /> : <Eye aria-hidden className="h-3.5 w-3.5" />}
+        <span>
           {revealed ? strings.hideId : strings.revealId}
         </span>
       </button>

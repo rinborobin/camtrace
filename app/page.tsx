@@ -1,8 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, CheckCircle2, Circle, Fingerprint, Landmark, RotateCcw } from "lucide-react";
+import {
+  Building2,
+  CheckCircle2,
+  Circle,
+  Fingerprint,
+  Landmark,
+  RotateCcw,
+} from "lucide-react";
 import { fetchDemoPeople, loginSession, resetDemoData } from "@/lib/api";
 import { getInitials } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -22,6 +29,15 @@ export default function SignInPage() {
   const [signInError, setSignInError] = useState<string | null>(null);
 
   const selectedId = picked ?? people?.[0]?.personId ?? null;
+
+  // Next keeps this screen alive (hidden) after navigating away. Clear the pending
+  // sign-in when it hides, so "Switch person" never lands on a stuck "Verifying" button.
+  useEffect(
+    () => () => {
+      setSigningIn(false);
+    },
+    [],
+  );
 
   const signIn = async () => {
     if (!selectedId) return;
@@ -53,15 +69,23 @@ export default function SignInPage() {
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-royal text-white shadow-lift">
           <Fingerprint aria-hidden className="h-8 w-8" strokeWidth={1.6} />
         </div>
-        <p className="mt-5 text-secondary font-bold text-royal">{strings.appName}</p>
+        <p className="mt-5 text-secondary font-bold text-royal">
+          {strings.appName}
+        </p>
         <h1 className="mt-1 text-large font-bold tracking-tight text-ink [text-wrap:balance]">
           {strings.tagline}
         </h1>
-        <p className="mt-2 max-w-[34ch] text-body text-muted">{strings.signInIntro}</p>
+        <p className="mt-2 max-w-[34ch] text-body text-muted">
+          {strings.signInIntro}
+        </p>
       </div>
 
       {loading && (
-        <div className="space-y-2 px-4" role="status" aria-label={strings.loading}>
+        <div
+          className="space-y-2 px-4"
+          role="status"
+          aria-label={strings.loading}
+        >
           {Array.from({ length: 4 }).map((_, i) => (
             <SkeletonBlock key={i} className="h-20" />
           ))}
@@ -105,14 +129,24 @@ export default function SignInPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-row font-semibold text-ink [overflow-wrap:anywhere]">
                       {primary}
-                      <span className="ml-2 text-secondary font-normal text-muted">{secondary}</span>
+                      <span className="ml-2 text-secondary font-normal text-muted">
+                        {secondary}
+                      </span>
                     </span>
-                    <span className="mt-0.5 block text-secondary text-muted">{p.story}</span>
+                    <span className="mt-0.5 block text-secondary text-muted">
+                      {p.story}
+                    </span>
                   </span>
                   {checked ? (
-                    <CheckCircle2 aria-hidden className="mt-2.5 h-6 w-6 shrink-0 text-royal" />
+                    <CheckCircle2
+                      aria-hidden
+                      className="mt-2.5 h-6 w-6 shrink-0 text-royal"
+                    />
                   ) : (
-                    <Circle aria-hidden className="mt-2.5 h-6 w-6 shrink-0 text-line" />
+                    <Circle
+                      aria-hidden
+                      className="mt-2.5 h-6 w-6 shrink-0 text-line"
+                    />
                   )}
                 </div>
               );
@@ -124,8 +158,16 @@ export default function SignInPage() {
       {/* Phones only: on the laptop the presenter panel does this. */}
       <div className="mt-8 sm:hidden">
         <ListGroup header={strings.otherApps}>
-          <ListRow icon={Building2} title={strings.bankApp} onClick={() => void openApp("bank")} />
-          <ListRow icon={Landmark} title={strings.nbcApp} onClick={() => void openApp("nbc")} />
+          <ListRow
+            icon={Building2}
+            title={strings.bankApp}
+            onClick={() => void openApp("bank")}
+          />
+          <ListRow
+            icon={Landmark}
+            title={strings.nbcApp}
+            onClick={() => void openApp("nbc")}
+          />
           <ListRow
             icon={RotateCcw}
             iconTone="muted"
@@ -161,7 +203,12 @@ export default function SignInPage() {
             {signInError}
           </p>
         )}
-        <Button block pending={signingIn} disabled={!selectedId || loading} onClick={() => void signIn()}>
+        <Button
+          block
+          pending={signingIn}
+          disabled={!selectedId || loading}
+          onClick={() => void signIn()}
+        >
           {!signingIn && <Fingerprint aria-hidden className="h-5 w-5" />}
           {signingIn ? strings.verifying : strings.loginButton}
         </Button>

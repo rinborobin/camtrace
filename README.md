@@ -159,17 +159,17 @@ Implemented in `lib/rules.ts`. Thresholds are demo defaults. Most alerts ask "Wa
 ## MVP scope
 
 **Must have**
-- [ ] Login (mock CamDigiKey) → choose demo person
-- [ ] Footprint dashboard with 6 section cards
-- [ ] Alert list + 4 rules: used after lost report, failed face match, new business, ghost company
-- [ ] "This was not me" → case + status
-- [ ] Bank screen: signal check shows DISPUTED / LOST / CLEAR
-- [ ] "Simulate bank check" button for the live demo
+- [x] Login (mock CamDigiKey) → choose demo person
+- [x] Footprint dashboard with 6 section cards
+- [x] Alert list + 4 rules: used after lost report, failed face match, new business, ghost company
+- [x] "This was not me" → case + status
+- [x] Bank screen: signal check shows DISPUTED / LOST / CLEAR
+- [x] "Simulate bank check" button for the live demo
 - [ ] Family mode (basic): view a linked household member's footprint
 
 **Nice to have**
-- [ ] NBC dashboard (disputes by institution)
-- [ ] Telegram alert
+- [x] NBC dashboard (disputes by institution)
+- [x] Telegram alert
 - [ ] Full family mode (consent flow, household verification)
 
 **Out of scope:** ID lock, monthly summary, real CamDigiKey integration, real ministry case handling.

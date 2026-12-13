@@ -40,6 +40,16 @@ export function setLastActivePersonId(personId: string): void {
   }
 }
 
+/** Thrown by every API call on a non-2xx response; still an Error with the server's message. */
+export class ApiRequestError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+  }
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     cache: "no-store",
@@ -52,7 +62,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
   const data = (await res.json().catch(() => ({}))) as T & Partial<ApiError>;
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    throw new ApiRequestError(data.error || `Request failed (${res.status})`, res.status);
   }
   return data;
 }

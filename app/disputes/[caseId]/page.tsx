@@ -1,76 +1,48 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import React, { Suspense, useCallback } from "react";
 import { useParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import type { Dispute } from "@/lib/types";
-import { fetchDisputeCase, getLastActivePersonId } from "@/lib/api";
+import { fetchDisputeCase } from "@/lib/api";
 import { useLanguage } from "@/components/LanguageProvider";
-import { AppHeader } from "@/components/layout/AppHeader";
-import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { CaseStatusView } from "@/components/cases/CaseStatusView";
-import { DashboardSkeleton, ErrorState } from "@/components/ui/StateViews";
+import { AppBar } from "@/components/mobile/AppBar";
+import { ErrorView } from "@/components/mobile/ErrorView";
+import { ScreenSkeleton } from "@/components/mobile/Skeleton";
+import { CitizenTabBar } from "@/components/shell/CitizenTabBar";
+import { reloginSavedCitizen, retryAfterRelogin } from "@/lib/ui/relogin";
+import { useLoad } from "@/lib/ui/use-load";
 
-function DisputeCaseContent() {
+function CaseContent() {
   const params = useParams<{ caseId: string }>();
-  const caseId = params?.caseId ?? "";
+  const caseId = decodeURIComponent(params?.caseId ?? "");
   const { strings } = useLanguage();
-
-  const [dispute, setDispute] = useState<Dispute | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [fallbackPersonId, setFallbackPersonId] = useState("p-dara");
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const found = await fetchDisputeCase(caseId);
-      setDispute(found);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load case.");
-    } finally {
-      setLoading(false);
-    }
-  }, [caseId]);
-
-  useEffect(() => {
-    setFallbackPersonId(getLastActivePersonId());
-    if (caseId) {
-      void load();
-    }
-  }, [caseId, load]);
-
-  const activePersonId = dispute?.personId ?? fallbackPersonId;
+  const loader = useCallback(
+    () => retryAfterRelogin(() => fetchDisputeCase(caseId), reloginSavedCitizen),
+    [caseId],
+  );
+  const { data, error, loading, reload } = useLoad(loader, [caseId]);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
-      <AppHeader activePersonId={activePersonId} />
-
-      <main className="mx-auto max-w-lg px-4 py-5">
-        <Link
-          href={`/alerts/${encodeURIComponent(activePersonId)}`}
-          className="mb-4 inline-flex items-center gap-1.5 text-sm font-bold text-navy-900 hover:text-teal-700"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          {strings.navAlerts}
-        </Link>
-
-        {loading && <DashboardSkeleton />}
-        {!loading && error && <ErrorState message={error} onRetry={load} />}
-        {!loading && !error && dispute && <CaseStatusView dispute={dispute} />}
+    <>
+      <AppBar
+        title={strings.caseTitle}
+        back={data ? `/cases/${encodeURIComponent(data.personId)}` : undefined}
+        backLabel={strings.tabCases}
+      />
+      <main className="pb-28 pt-2">
+        {loading && <ScreenSkeleton label={strings.loading} />}
+        {!loading && error && <ErrorView message={error} onRetry={reload} />}
+        {!loading && data && <CaseStatusView dispute={data} />}
       </main>
-
-      <MobileBottomNav activePersonId={activePersonId} />
-    </div>
+      <CitizenTabBar />
+    </>
   );
 }
 
-export default function DisputeCasePage() {
+export default function CasePage() {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
-      <DisputeCaseContent />
+    <Suspense fallback={<ScreenSkeleton />}>
+      <CaseContent />
     </Suspense>
   );
 }

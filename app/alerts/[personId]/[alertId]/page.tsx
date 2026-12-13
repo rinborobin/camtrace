@@ -1,90 +1,58 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import React, { Suspense, useCallback } from "react";
 import { useParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import type { Alert, Footprint } from "@/lib/types";
 import { fetchAlertById, fetchFootprint } from "@/lib/api";
 import { useLanguage } from "@/components/LanguageProvider";
-import { AppHeader } from "@/components/layout/AppHeader";
-import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { AlertDetailFlow } from "@/components/alerts/AlertDetailFlow";
-import { DashboardSkeleton, ErrorState } from "@/components/ui/StateViews";
+import { AppBar } from "@/components/mobile/AppBar";
+import { ErrorView } from "@/components/mobile/ErrorView";
+import { ScreenSkeleton } from "@/components/mobile/Skeleton";
+import { CitizenTabBar } from "@/components/shell/CitizenTabBar";
+import { reloginSavedCitizen, retryAfterRelogin } from "@/lib/ui/relogin";
+import { useDemoRefresh } from "@/lib/ui/use-demo-refresh";
+import { useLoad } from "@/lib/ui/use-load";
 
 function AlertDetailContent() {
   const params = useParams<{ personId: string; alertId: string }>();
-  const personId = params?.personId ?? "p-dara";
-  const alertId = params?.alertId ?? "";
+  const personId = decodeURIComponent(params?.personId ?? "");
+  const alertId = decodeURIComponent(params?.alertId ?? "");
   const { strings } = useLanguage();
 
-  const [alert, setAlert] = useState<Alert | null>(null);
-  const [footprint, setFootprint] = useState<Footprint | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [found, fp] = await Promise.all([
-        fetchAlertById(personId, alertId),
-        fetchFootprint(personId),
-      ]);
-      if (!found) {
-        setError("Alert record not found for this citizen.");
-      }
-      setAlert(found);
-      setFootprint(fp);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load alert.");
-    } finally {
-      setLoading(false);
-    }
-  }, [personId, alertId]);
-
-  useEffect(() => {
-    if (personId && alertId) {
-      void load();
-    }
-  }, [personId, alertId, load]);
+  const loader = useCallback(
+    () =>
+      retryAfterRelogin(
+        () => Promise.all([fetchAlertById(personId, alertId), fetchFootprint(personId)]),
+        reloginSavedCitizen,
+      ),
+    [personId, alertId],
+  );
+  const { data, error, loading, reload } = useLoad(loader, [personId, alertId]);
+  useDemoRefresh(reload);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
-      <AppHeader activePersonId={personId} />
-
-      <main className="mx-auto max-w-lg px-4 py-5">
-        <Link
-          href={`/dashboard/${encodeURIComponent(personId)}`}
-          className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-900 hover:text-teal-700"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          {strings.backToDashboard}
-        </Link>
-
-        {loading && <DashboardSkeleton />}
-        {!loading && error && <ErrorState message={error} onRetry={load} />}
-        {!loading && !error && alert && (
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-            <AlertDetailFlow
-              alert={alert}
-              footprint={footprint}
-              onResponded={() => {
-                void load();
-              }}
-            />
-          </div>
+    <>
+      <AppBar
+        title={strings.alertDetailTitle}
+        back={`/alerts/${encodeURIComponent(personId)}`}
+        backLabel={strings.tabAlerts}
+      />
+      <main className="pb-28 pt-2">
+        {loading && <ScreenSkeleton label={strings.loading} />}
+        {!loading && error && <ErrorView message={error} onRetry={reload} />}
+        {!loading && data && !data[0] && <ErrorView message={strings.alertNotFound} />}
+        {!loading && data?.[0] && (
+          <AlertDetailFlow key={data[0].id} alert={data[0]} footprint={data[1]} onResponded={() => reload()} />
         )}
       </main>
-
-      <MobileBottomNav activePersonId={personId} />
-    </div>
+      <CitizenTabBar />
+    </>
   );
 }
 
 export default function AlertDetailPage() {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<ScreenSkeleton />}>
       <AlertDetailContent />
     </Suspense>
   );

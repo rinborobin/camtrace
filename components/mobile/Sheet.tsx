@@ -62,7 +62,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
             <X aria-hidden className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto overscroll-contain pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="no-scrollbar overflow-y-auto overscroll-contain pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           {children}
         </div>
       </div>

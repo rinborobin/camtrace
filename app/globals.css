@@ -118,3 +118,11 @@ a,
   }
 }
 
+
+/* Phone screens scroll without a visible bar, like a real phone. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

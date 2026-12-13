@@ -15,7 +15,7 @@ export function DeviceStage({ children }: { children: React.ReactNode }) {
         <StatusBar />
         <div
           id="phone-screen"
-          className="sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-contain"
+          className="no-scrollbar sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-contain"
         >
           {children}
         </div>

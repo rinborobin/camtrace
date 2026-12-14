@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import type { ApiError } from "@/lib/types";
 
 /** An error that maps to an HTTP status. Throw one from lib/ code; `withErrors` turns it into a JSON response. */
@@ -58,6 +59,7 @@ export async function withErrors(fn: () => Promise<Response>): Promise<Response>
   try {
     return await fn();
   } catch (err) {
+    unstable_rethrow(err); // let Next.js internal signals (e.g. prerender bail-out) through
     if (err instanceof HttpError) return jsonError(err.httpStatus, err.message);
     console.error(err);
     return jsonError(500, "Internal error");

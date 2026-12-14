@@ -1,116 +1,91 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
-import {
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  Clock,
-  FileCheck2,
-  ShieldAlert,
-} from "lucide-react";
+import { Building2, CheckCircle2, Circle, MessageSquare, Clock } from "lucide-react";
 import type { Dispute } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
-import { MinistryBadge, SignalBadge } from "@/components/ui/Badges";
+import { ListGroup, ListRow } from "@/components/mobile/ListGroup";
+import { StatusChip } from "@/components/mobile/StatusChip";
+
+const STEPS = ["RECEIVED", "ROUTED", "UNDER_REVIEW", "RESOLVED"] as const;
 
 export function CaseStatusView({ dispute }: { dispute: Dispute }) {
   const { lang, strings } = useLanguage();
 
+  const stepLabel: Record<(typeof STEPS)[number], string> = {
+    RECEIVED: strings.stReceived,
+    ROUTED: strings.stRouted,
+    UNDER_REVIEW: strings.stUnderReview,
+    RESOLVED: strings.stResolved,
+  };
+  const recordLabel = {
+    verification: strings.recVerification,
+    organization: strings.recOrganization,
+    vehicle: strings.recVehicle,
+    application: strings.recApplication,
+    payment: strings.recPayment,
+  }[dispute.recordRef.type];
+
   return (
-    <div className="space-y-4">
-      {/* Top Case Summary Card */}
-      <section className="rounded-3xl bg-navy-900 p-5 text-white shadow-md">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 font-mono text-xs font-bold text-teal-200">
-            <FileCheck2 className="h-3.5 w-3.5" />
-            {dispute.caseId}
-          </span>
-          <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-navy-950">
-            {dispute.status.replaceAll("_", " ")}
-          </span>
-        </div>
-
-        <h1 className="mt-3 text-lg font-extrabold leading-snug">
-          {dispute.requesterName
-            ? `Dispute regarding ${dispute.requesterName}`
-            : `Identity Dispute (${dispute.recordRef.type})`}
-        </h1>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-200">
-          <span>{strings.routedToLabel}:</span>
+    <div className="space-y-6">
+      <section className="mx-4 rounded-group border border-line bg-card p-5">
+        <p className="text-caption font-semibold text-muted">{strings.caseIdLabel}</p>
+        <p className="tabular text-title font-bold tracking-wide text-ink [overflow-wrap:anywhere]">
+          {dispute.caseId}
+        </p>
+        <p className="mt-1 text-secondary font-semibold text-royal">{stepLabel[dispute.status]}</p>
+        <p className="mt-4 text-caption font-semibold text-muted">{strings.routedToLabel}</p>
+        <div className="mt-1 flex flex-wrap gap-1.5">
           {dispute.routedTo.map((m) => (
-            <MinistryBadge key={m} code={m} />
+            <span key={m} className="rounded-full bg-royal-50 px-2.5 py-1 text-caption font-bold text-royal">
+              {m}
+            </span>
           ))}
         </div>
-
-        <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-300">
-          <Clock className="h-3.5 w-3.5" />
-          Filed {formatDateTime(dispute.createdAt, lang)}
-        </p>
-      </section>
-
-      {/* Live Fraud Shield Bank Signal Banner */}
-      <section className="rounded-2xl border-2 border-red-200 bg-red-50/70 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 shrink-0 text-red-600" />
-            <span className="text-xs font-extrabold uppercase tracking-wider text-red-900">
-              {strings.bankSignalUpdated}
-            </span>
-          </div>
-          <SignalBadge status="DISPUTED" size="sm" />
+        <p className="mt-4 text-caption font-semibold text-muted">{strings.bankSignalUpdated}</p>
+        <div className="mt-1">
+          <StatusChip status="DISPUTED" />
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-red-900">{strings.caseCreatedDesc}</p>
-
-        <Link
-          href="/bank"
-          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-navy-800"
-        >
-          <Building2 className="h-4 w-4 text-teal-300" />
-          Check on Bank Onboarding Screen
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
       </section>
 
-      {/* Citizen Submitted Note */}
-      {dispute.reason && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Citizen statement
-          </p>
-          <p className="mt-1 text-sm leading-relaxed text-slate-800">{dispute.reason}</p>
-        </section>
-      )}
+      <ListGroup header={strings.whatWasReported}>
+        <ListRow icon={Building2} title={dispute.requesterName ?? recordLabel} detail={recordLabel} />
+        <ListRow
+          icon={Clock}
+          title={<span className="tabular">{formatDateTime(dispute.createdAt, lang)}</span>}
+          detail={strings.filed}
+        />
+        {dispute.reason && <ListRow icon={MessageSquare} title={dispute.reason} detail={strings.yourNote} />}
+      </ListGroup>
 
-      {/* Case Routing Timeline */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-          {strings.caseTimelineHeading}
-        </h2>
-
-        <ol className="mt-4 space-y-4">
-          {dispute.history.map((item, index) => {
-            const isLast = index === dispute.history.length - 1;
+      <section className="px-4">
+        <h2 className="mb-2 px-1 text-section font-bold text-ink">{strings.caseTimelineHeading}</h2>
+        <ol className="rounded-group border border-line bg-card px-4 py-2">
+          {STEPS.map((step, i) => {
+            const done = dispute.history.find((h) => h.status === step);
+            const last = i === STEPS.length - 1;
             return (
-              <li key={`${item.status}-${index}`} className="relative flex gap-3">
-                {!isLast && (
+              <li key={step} className="relative flex gap-3 py-3">
+                {!last && (
                   <span
-                    className="absolute left-[11px] top-6 h-full w-0.5 bg-teal-200"
-                    aria-hidden="true"
+                    aria-hidden
+                    className={`absolute left-[11px] top-9 h-[calc(100%-1.5rem)] w-0.5 ${done ? "bg-royal" : "bg-line"}`}
                   />
                 )}
-                <div className="relative z-10 mt-0.5 shrink-0">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-white">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                <div className="min-w-0 flex-1 pb-1">
-                  <p className="text-sm font-bold leading-snug text-navy-900">{item.note}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    {item.status.replaceAll("_", " ")} · {formatDateTime(item.at, lang)}
-                  </p>
+                {done ? (
+                  <CheckCircle2 aria-hidden className="relative h-6 w-6 shrink-0 text-royal" />
+                ) : (
+                  <Circle aria-hidden className="relative h-6 w-6 shrink-0 text-line" />
+                )}
+                <div className="min-w-0">
+                  <p className={`text-row font-semibold ${done ? "text-ink" : "text-muted"}`}>{stepLabel[step]}</p>
+                  {done && (
+                    <p className="text-secondary text-muted">
+                      {done.note}
+                      <span className="tabular block">{formatDateTime(done.at, lang)}</span>
+                    </p>
+                  )}
                 </div>
               </li>
             );
@@ -118,9 +93,7 @@ export function CaseStatusView({ dispute }: { dispute: Dispute }) {
         </ol>
       </section>
 
-      <p className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-center text-xs font-medium text-slate-500">
-        {strings.proofNotice}
-      </p>
+      <p className="px-5 text-caption text-muted">{strings.proofNotice}</p>
     </div>
   );
 }

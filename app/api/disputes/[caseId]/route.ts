@@ -1,6 +1,14 @@
-import { fixtureDispute } from "@/lib/fixtures";
+import { NotFoundError, withErrors } from "@/lib/http";
+import { requireCitizenAccess, requireSession } from "@/lib/session";
+import { getStore } from "@/lib/store";
 
-// V0 stub: one sample case. V2 reads disputes from SQLite.
-export async function GET(_req: Request, _ctx: RouteContext<"/api/disputes/[caseId]">) {
-  return Response.json(fixtureDispute);
+export async function GET(req: Request, ctx: RouteContext<"/api/disputes/[caseId]">) {
+  return withErrors(async () => {
+    const { caseId } = await ctx.params;
+    await requireSession(req);
+    const dispute = await getStore().getDispute(caseId);
+    if (!dispute) throw new NotFoundError("Case not found");
+    await requireCitizenAccess(req, dispute.personId);
+    return Response.json(dispute);
+  });
 }

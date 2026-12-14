@@ -1,6 +1,6 @@
-import { fixtureSession } from "@/lib/fixtures";
+import { withErrors } from "@/lib/http";
+import { requireSession } from "@/lib/session";
 
-// V0 stub: always Dara. V1 reads the session cookie (401 if none).
-export async function GET(_req: Request) {
-  return Response.json(fixtureSession);
+export async function GET(req: Request) {
+  return withErrors(async () => Response.json(await requireSession(req)));
 }

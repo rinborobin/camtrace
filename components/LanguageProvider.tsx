@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useSyncExternalStore } from "react";
 import { t, type Language } from "@/lib/i18n";
 
 interface LanguageContextValue {
@@ -13,41 +13,54 @@ interface LanguageContextValue {
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 const LANG_KEY = "camtrace_lang";
 
-export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Language>("en");
+// The chosen language lives in localStorage (with an in-memory fallback when storage is blocked).
+let memoryLang: Language = "en";
+const listeners = new Set<() => void>();
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(LANG_KEY);
-      if (saved === "en" || saved === "km") {
-        setLangState(saved);
-      }
-    } catch {
-      // Ignore storage access failures
-    }
-  }, []);
+function readLang(): Language {
+  try {
+    const saved = window.localStorage.getItem(LANG_KEY);
+    if (saved === "en" || saved === "km") return saved;
+  } catch {
+    // Storage blocked: fall through to memory.
+  }
+  return memoryLang;
+}
 
-  const setLang = (next: Language) => {
-    setLangState(next);
-    try {
-      window.localStorage.setItem(LANG_KEY, next);
-    } catch {
-      // Ignore
-    }
+function writeLang(next: Language) {
+  memoryLang = next;
+  try {
+    window.localStorage.setItem(LANG_KEY, next);
+  } catch {
+    // Storage blocked: memory still holds it for this tab.
+  }
+  listeners.forEach((l) => l());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
   };
+}
 
-  const toggleLang = () => setLang(lang === "en" ? "km" : "en");
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const lang = useSyncExternalStore(subscribe, readLang, () => "en" as Language);
 
   return (
     <LanguageContext.Provider
       value={{
         lang,
-        setLang,
-        toggleLang,
+        setLang: writeLang,
+        toggleLang: () => writeLang(lang === "en" ? "km" : "en"),
         strings: t(lang),
       }}
     >
-      <div className={lang === "km" ? "font-khmer" : "font-sans"}>{children}</div>
+      <div lang={lang === "km" ? "km" : "en"} className={lang === "km" ? "font-khmer" : "font-sans"}>
+        {children}
+      </div>
     </LanguageContext.Provider>
   );
 }
@@ -58,39 +71,4 @@ export function useLanguage(): LanguageContextValue {
     throw new Error("useLanguage must be used within LanguageProvider");
   }
   return ctx;
-}
-
-export function LanguageToggle() {
-  const { lang, setLang } = useLanguage();
-
-  return (
-    <div
-      className="inline-flex items-center rounded-full border border-slate-200 bg-white p-0.5 text-xs font-semibold shadow-2xs"
-      role="group"
-      aria-label="Language switcher"
-    >
-      <button
-        type="button"
-        onClick={() => setLang("en")}
-        className={`rounded-full px-2.5 py-1 transition-colors ${
-          lang === "en"
-            ? "bg-navy-900 text-white"
-            : "text-slate-600 hover:text-navy-900"
-        }`}
-      >
-        EN
-      </button>
-      <button
-        type="button"
-        onClick={() => setLang("km")}
-        className={`font-khmer rounded-full px-2.5 py-1 transition-colors ${
-          lang === "km"
-            ? "bg-navy-900 text-white"
-            : "text-slate-600 hover:text-navy-900"
-        }`}
-      >
-        ខ្មែរ
-      </button>
-    </div>
-  );
 }

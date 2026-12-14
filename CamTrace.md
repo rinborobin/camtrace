@@ -202,24 +202,28 @@ sequenceDiagram
 
 All sandbox routes need `Authorization: Bearer camdx_...`. Lists page with `limit` (max 100) and `offset`. The sandbox data is synthetic.
 
-### 7.1 Real endpoints used (sandbox)
+### 7.1 Real endpoints used (sandbox, checked 12 Dec 2026, API 0.4.0)
 
-| Section | Endpoint | Key fields |
-|---|---|---|
-| Person | `GET /moi/open-api/v1/people/{id}` | `full_name`, `full_name_kh`, `dob`, `identity_status` |
-| ID documents | `GET /moi/open-api/v1/people/{id}/identity-documents` | `document_type`, `status` (VALID / LOST / REVOKED / EXPIRED) |
-| Who checked my ID | `GET /moi/open-api/v1/people/{id}/identity-verifications` | `requester_id`, `check_type`, `checked_at`, `score`, `face_moi_score`, `liveness_score`, `incorrect_fields` |
-| Lost reports | `GET /moi/open-api/v1/people/{id}/lost-reports` | `document_id`, `reported_at`, `status` |
-| Businesses | `GET /moi/open-api/v1/people/{id}/organizations` | `legal_name`, `status`, `company_registration_date`, `owner_id` |
-| Tax status | `GET /mef/open-api/v1/tax-registrations?organization_id=` | `tin`, `status` |
-| Vehicles | `GET /moi/open-api/v1/people/{id}/vehicles` | `plate_number`, `status` (REGISTERED / SUSPENDED / TRANSFER_PENDING) |
-| Employers / NSSF | `GET /moi/open-api/v1/people/{id}/coverages` (`programme_code=NSSF`) | `status`, `valid_until` |
-| NSSF payments | `GET /moi/open-api/v1/people/{id}/payment-statuses` | `status` (PAID / PENDING / FAILED), `amount` |
-| Applications | `GET /moi/open-api/v1/people/{id}/service-applications` | `service_id`, `submitted_at`, `status` |
-| Requester names | `GET /moc/open-api/v1/organizations/{id}` | `legal_name`, `kind` |
-| Family mode | `GET /moi/open-api/v1/people/{id}/households` | `relationships[]` (PARENT / GUARDIAN, `authority_status`) |
+Base URL `https://sbh-api.tsc.gov.kh`; spec at `/openapi.json`. Lists return `{ items, total, limit, offset }`. Sandbox person IDs look like `PERSON-0001` (172 people). Each section comes from the ministry that owns it:
 
-> **QA to confirm on day 1:** businesses, vehicles, coverages and payment statuses are listed under `/moi/` paths, but the pitch credits MOC, MPWT and MLVT. Check the real sandbox paths. If they really are served under MOI, be ready to explain that MOI exposes them through CamDX; if not, fix this table.
+| Section | Ministry | Endpoint | Key fields (sandbox name → our name) |
+|---|---|---|---|
+| Person | MOI | `GET /moi/open-api/v1/people/{id}` | `full_name`, `full_name_kh`, `dob`, `identity_status` |
+| ID documents | MOI | `GET /moi/open-api/v1/people/{id}/identity-documents` | `document_ref` → `document_number`; `status` VALID / LOST / EXPIRED |
+| Who checked my ID | MOI | `GET /moi/open-api/v1/people/{id}/identity-verifications` | `identity_document_id` → `document_id`; `requester_id`, `check_type` (INFO / INFO_FACE / INFO_FACE_IDCARD), `checked_at`, `score`, `face_moi_score`, `face_document_score`, `incorrect_fields`. **No `liveness_score`** |
+| Lost reports | MOI | `GET /moi/open-api/v1/people/{id}/lost-reports` | `document_id`, `reported_at`, `status` VERIFIED / REPORTED / FORWARDED |
+| Businesses | MOC | `GET /moc/open-api/v1/organizations?owner_id={id}` | `legal_name`, `kind`, `status`, `company_registration_date`, `owner_id` |
+| Tax status | MEF | `GET /mef/open-api/v1/tax-registrations?organization_id={orgId}` | `tin`, `status` |
+| Vehicles | MPWT | `GET /mpwt/open-api/v1/vehicles?owner_id={id}` | `owner_id` → `person_id`; `plate_number`, `status` REGISTERED / SUSPENDED / TRANSFER_PENDING |
+| NSSF coverage | MLVT | `GET /mlvt/open-api/v1/coverages?person_id={id}&programme_code=NSSF` | `status`, `valid_until` |
+| NSSF payments | MLVT | `GET /mlvt/open-api/v1/payment-statuses?person_id={id}` | `amount` is a string, `currency` KHR; `status` PAID / PENDING |
+| Applications | MOI | `GET /moi/open-api/v1/people/{id}/service-applications` | `applicant_id` → `person_id`; `service_id`, `submitted_at`, `status` |
+| Requester names | MOC | `GET /moc/open-api/v1/organizations/{id}` | `legal_name`, `kind` |
+| Family mode | MOI | `GET /moi/open-api/v1/people/{id}/households` | households with `relationships[]`: `{ person_id, related_person_id, relationship, authority_status }`. PARENT / GUARDIAN with `VERIFIED` authority = may watch the related person |
+
+**What the sandbox has and lacks.** Only government departments run ID checks (no banks or e-wallets), and there are no misuse cases: no check after a lost report, no low face score, no new or untaxed company. CamTrace therefore adds two demo institutions (Wallet X, Angkor Demo Bank), a *Simulate bank check* button, and one seeded story (Grandma Srey's proxy company).
+
+**Demo cast.** PERSON-0001 MAO Socheata (national ID reported lost; simulated Wallet X check triggers the red alerts), PERSON-0055 KEO Ratanak (her verified guardian, family mode), PERSON-0002 KEO Sophea (clean footprint), PERSON-0006 LY Sreymom (real check where the date of birth didn't match), seeded `p-srey` / `p-rithy` (proxy company).
 
 ### 7.2 Proposed additions (mocked in our backend)
 
@@ -485,7 +489,7 @@ Use the slide plan (slides 2–7, then demo, then 9–13), keeping the 1-minute 
 | Couldn't TSC build it? | Yes, and that would be a win. We bring the design, prototype and data standards. |
 | ⭐ How does the citizen get notified? | The bank's eKYC check already passes through CamDX to MOI and is recorded. We propose an `IDENTITY_CHECKED` event to CamTrace. The demo polls every minute. |
 | Does the bank share data? | No. The alert uses the government-side record; banks only consume the status signal. |
-| What's real vs mocked? | Footprint sections use real sandbox endpoints (QA: confirm each one before the pitch, see section 7.1); event, disputes and signal are mocked as our proposal. |
+| What's real vs mocked? | Every footprint section is live CamDX sandbox data from the owning ministry (MOI, MOC, MEF, MPWT, MLVT; see section 7.1). Simulated: the bank check (the sandbox has no banks) and one seeded proxy-company story. Disputes and the bank signal are CamTrace's own services; the real-time event is our proposal. |
 | ⭐ Privacy risk? | Own data only after CamDigiKey login; no stored combined footprint; banks see status only; CamDX logs everything. |
 | ⭐ False "not me" reports? | Dispute = check, not block; in-person verification; repeat false reporters flagged. |
 | ⭐ Willing mule account holders? | Honest limit; pattern rules flag them to NBC; alerts deter lending IDs. |
